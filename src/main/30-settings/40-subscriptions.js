@@ -9,7 +9,7 @@ const VCFeeds = (() => {
     const note = text => el('p', 'vc-muted', text);
     const stamp = time => time ? new Date(time).toLocaleString('zh-CN', { hour12:false }) : '时间未知';
     const services = { emby:'Emby', jackett:'Jackett', thunder:'迅雷下载端', thunder_gateway:'迅雷网关' };
-    const states = { collected:'已收藏', unmatched:'未匹配', ambiguous:'待确认', unknown:'未知' };
+    const states = { collected:'已收藏', unmatched:'未匹配', ambiguous:'待确认' };
     const input = (placeholder, value='', type='text') => createEl('input', {
         className:'input is-small', props:{ type, value, placeholder }, attrs:{'aria-label':placeholder}
     });
@@ -34,101 +34,152 @@ const VCFeeds = (() => {
         if (!result.success) throw new Error(result.message || '请求失败，请重试');
         return result;
     }
-    function button(label, action, status, style='') {
+    function button(label, action, status, style='', onFinish=null) {
         const btn = el('button','button is-small '+style,label);
         btn.type = 'button';
         btn.addEventListener('click', async () => {
             btn.disabled = true;
             try { await action(); }
             catch (err) { message(status, err.message, true); }
-            finally { btn.disabled = false; }
+            finally { if (onFinish) onFinish(); else btn.disabled = false; }
         });
         return btn;
     }
-    function section(title, ...body) {
-        return el('details','',el('summary','',title),...body);
+    function grid(headers, className) {
+        const body = el('tbody','');
+        const heading = el('tr','',...headers.map(text=>el('th','',text)));
+        const table = el('table','table is-fullwidth is-hoverable vc-grid '+className,el('thead','',heading),body);
+        function fill(row,...values) {
+            row.replaceChildren(...values.map((value,i)=>{
+                const cell = el('td','',value);
+                cell.dataset.label = headers[i];
+                return cell;
+            }));
+        }
+        return {table,body,fill};
     }
+
     async function connections(root) {
         const {services:entries} = await request('get_service_settings');
-        root.replaceChildren(note('按服务保存，未接管的配置继续沿用环境变量。'));
+        const list = grid(['服务','服务地址与账号','配置来源','状态','操作'],'vc-services');
+        root.replaceChildren(note('按服务保存，未接管的配置继续沿用环境变量。'),list.table);
         for (const config of entries) {
-            const {name,revision} = config;
-            const url = input('服务地址',config.url,'url');
-            const account = input('用户名',config.username);
-            const password = input(config.has_password?'已保存，留空保留':'输入密码','','password');
-            password.autocomplete = 'new-password';
-            const enabled = check('启用',config.enabled);
-            const clear = check('清空密码',false);
-            const status = note('');
-            const origin = {env:'环境变量',database:'系统设置',unset:'未配置'}[config.source] || '未配置';
-            const block = section(services[name]+' · '+origin+(config.enabled?'':' · 未启用'),line(url,enabled));
-            if (name === 'emby') {
-                block.append(line(account,password,clear),note('更换服务器时需重新填写或清空密码。'));
-                if (config.key_error) block.append(el('p','vc-alert','密钥不可用，请重新填写密码。'));
+            const row = el('tr','');
+            list.body.append(row);
+            show(config);
+            function show(item, editing=false, notice='') {
+                const {name,revision} = item;
+                const url = input('服务地址',item.url,'url');
+                const account = input('用户名',item.username);
+                const password = input(item.has_password?'留空保留原密码':'输入密码','','password');
+                password.autocomplete = 'new-password';
+                const enabled = check('启用',item.enabled);
+                const clear = check('清空密码',false);
+                const status = note(notice);
+                const origin = {env:'环境变量',database:'系统设置',unset:'未配置'}[item.source];
+                const fields = el('div','vc-fields',editing?url:item.url||'未配置');
+                if (name==='emby') {
+                    if (editing) fields.append(account,password,clear,note('更换服务器时请重新填写或清空密码。'));
+                    else fields.append(note('用户名 '+(item.username||'未配置')+' · 密码'+(item.has_password?'已设置':'未设置')));
+                    if (item.key_error) fields.append(el('p','vc-alert','密钥不可用，请重新填写密码。'));
+                }
+                async function save(reset) {
+                    const data = {name,revision,reset};
+                    if (!reset && clear.firstChild.checked && password.value) throw new Error('请取消清空密码，或留空新密码');
+                    if (reset && !window.confirm('恢复该服务的部署配置？')) return;
+                    if (!reset) Object.assign(data,{url:url.value.trim(),enabled:enabled.firstChild.checked});
+                    if (name==='emby' && !reset) Object.assign(data,{
+                        username:account.value.trim(),password:password.value,
+                        password_action:clear.firstChild.checked?'clear':password.value?'replace':'keep'
+                    });
+                    await request('save_service_settings',data);
+                    password.value = '';
+                    serviceConfig = (await request('get_services_config')).data;
+                    const latest = await request('get_service_settings');
+                    show(latest.services.find(s=>s.name===name),false,'已保存');
+                }
+                const actions = editing ? line(button('保存',()=>save(false),status,'is-primary'),
+                    button('取消',()=>show(item),status)) : line(button('编辑',()=>show(item,true),status,'edit-btn'));
+                if (!editing && item.source==='database') actions.append(button('恢复部署配置',()=>save(true),status));
+                list.fill(row,services[name],fields,origin||'未配置',editing?enabled:item.enabled?'已启用':'未启用',
+                    el('div','',actions,status));
+                if (editing) url.focus();
             }
-            async function save(reset) {
-                const data = {name,revision,reset};
-                if (!reset && clear.firstChild.checked && password.value) throw new Error('请取消清空密码，或留空新密码');
-                if (reset && !window.confirm('恢复该服务的部署配置？')) return;
-                if (!reset) Object.assign(data,{url:url.value.trim(),enabled:enabled.firstChild.checked});
-                if (name === 'emby' && !reset) Object.assign(data,{
-                    username:account.value.trim(), password:password.value,
-                    password_action:clear.firstChild.checked?'clear':password.value?'replace':'keep'
-                });
-                await request('save_service_settings',data);
-                password.value = '';
-                serviceConfig = (await request('get_services_config')).data;
-                await connections(root);
-                root.prepend(note(services[name]+' 设置已更新'));
-            }
-            const actions = line(button('保存',()=>save(false),status,'is-primary'));
-            if (config.source === 'database') actions.append(button('恢复部署配置',()=>save(true),status));
-            block.append(actions,status);
-            root.append(block);
         }
     }
+
     async function sources(root) {
-        const [{sources:feeds},{keywords}] = await Promise.all([
-            request('list_feed_sources'),request('list_version_keywords')
-        ]);
+        const list = grid(['名称','订阅地址','间隔','最近成功采集','状态','操作'],'vc-sources');
         const status = note('');
-        const reload = async text => { await sources(root); root.prepend(note(text)); };
-        root.replaceChildren(line(el('strong','','RSSHub 订阅源'),
-            button('刷新状态',()=>sources(root),status)),status);
-        for (const f of [...feeds,{name:'',url:'',enabled:true,interval_minutes:10}]) {
+        const rows = new Map();
+        const importer = el('div','');
+        let draft;
+        let refreshSequence = 0;
+        function show(row,f,editing=false,notice='') {
+            row.classList.toggle('is-editing',editing);
             const name = input('来源名称',f.name);
             const url = input('订阅地址',f.url,'url');
-            const minutes = input('采集间隔',f.interval_minutes,'number');
-            minutes.classList.add('vc-num');
+            const minutes = input('采集间隔（分钟）',f.interval_minutes,'number');
+            minutes.min = 1;
+            minutes.max = 10080;
             const enabled = check('启用',f.enabled);
-            const info = note('');
-            const actions = line(button(f.id?'保存':'添加来源',async()=>{
-                await request('save_feed_source',{id:f.id,name:name.value,url:url.value.trim(),
+            const info = note(notice);
+            async function save() {
+                const {id} = await request('save_feed_source',{id:f.id,name:name.value,url:url.value.trim(),
                     interval_minutes:Number(minutes.value),enabled:enabled.firstChild.checked});
-                await reload('订阅源已保存');
-            },info,'is-primary'));
-            if (f.id && f.enabled) actions.append(button('立即采集',async()=>{
+                if (!f.id) draft = null;
+                rows.set(id,row);
+                row.classList.remove('is-editing');
+                await refresh(id);
+            }
+            function cancel() {
+                if (f.id) show(row,f);
+                else { row.remove(); draft = null; }
+            }
+            const actions = editing ? line(button('保存',save,info,'is-primary'),button('取消',cancel,info))
+                : line(button('编辑',()=>show(row,f,true),info,'edit-btn'));
+            if (!editing && f.enabled) actions.append(button('立即采集',async()=>{
                 await request('request_feed_refresh',{id:f.id});
                 message(info,'已排队，稍后刷新状态查看结果');
             },info));
-            const block = section(f.id ? f.name+' · '+(f.enabled?f.interval_minutes+' 分钟':'已暂停'):'＋ 添加订阅源',
-                line(name,enabled),line(url),line('每',minutes,'分钟采集一次'),actions,info);
-            if (!feeds.length) block.open = true;
-            root.append(block);
-            if (f.id) root.append(note('上次成功 '+(f.last_success?stamp(f.last_success):'尚无')+' · 新增 '+f.last_count+' 条'));
-            if (f.last_error || f.gap) root.append(el('p','vc-alert',f.last_error||'检测到历史窗口无重叠，请核对并补录'));
+            const state = el('div','',editing?enabled:f.enabled?'已启用':'已暂停');
+            if (f.last_error || f.gap) state.append(el('p','vc-alert',f.last_error||'采集窗口无重叠，请核对并补录'));
+            list.fill(row,editing?name:f.name,editing?url:f.url,editing?minutes:f.interval_minutes+' 分钟',
+                f.last_success?el('div','',stamp(f.last_success),note('新增 '+f.last_count+' 条')):'尚无',
+                state,el('div','',actions,info));
+            if (editing) name.focus();
         }
-        const word = input('新版本关键词');
-        const tags = line();
-        const toggle = async (keyword,enabled,id) => {
-            await request('save_version_keyword',{keyword,enabled,id});
-            await reload('版本关键词已更新');
-        };
-        for (const k of keywords) tags.append(button(k.keyword+(k.enabled?' · 停用':' · 启用'),
-            ()=>toggle(k.keyword,!k.enabled,k.id),status,k.enabled?'is-info is-light':''));
-        root.append(line(el('strong','','版本关键词')),tags,
-            line(word,button('添加关键词',()=>toggle(word.value,true),status)));
-        if (feeds.length) root.append(importForm(feeds));
+        async function refresh(savedId) {
+            const token = ++refreshSequence;
+            const {sources:feeds} = await request('list_feed_sources');
+            if (token!==refreshSequence) return;
+            for (const f of feeds) {
+                if (!rows.has(f.id)) {
+                    const row = el('tr','');
+                    list.body.append(row);
+                    rows.set(f.id,row);
+                }
+                const row = rows.get(f.id);
+                if (!row.classList.contains('is-editing')) show(row,f,false,savedId===f.id?'已保存':'');
+            }
+            if (feeds.length && !importer.firstChild) importer.append(importForm(feeds));
+            else if (feeds.length) {
+                const menu = importer.querySelector('select');
+                const selected = menu.value;
+                menu.replaceChildren(...feeds.map(f=>new Option(f.name,f.id)));
+                menu.value = selected;
+            }
+            message(status,feeds.length?'':'请先新增订阅源，再导入历史。');
+        }
+        function add() {
+            if (draft) return draft.querySelector('input').focus();
+            draft = el('tr','');
+            list.body.prepend(draft);
+            show(draft,{name:'',url:'',enabled:true,interval_minutes:10},true);
+        }
+        root.replaceChildren(line(button('新增订阅源',add,status,'add-btn'),
+            button('刷新状态',()=>refresh(),status)),importer,status,list.table);
+        await refresh();
     }
     function importForm(feeds) {
         const source = select('导入来源',feeds.map(f=>[f.id,f.name]));
@@ -154,103 +205,105 @@ const VCFeeds = (() => {
                 message(info,'导入完成，新增 '+saved.added+' 条，重复 '+saved.duplicates+' 条');
             },info,'is-primary'));
         },info);
-        return section('从 TXT 补录历史',note('UTF-8，Tab 分隔，首行：番号、原始标题、原帖链接、发布时间、文章ID。后两列可留空。'),
+        return el('div','vc-import',el('strong','','导入 TXT'),note('UTF-8，Tab 分隔，首行：番号、原始标题、原帖链接、发布时间、文章ID。后两列可留空。'),
             line(source,file,preview),info,confirmBox);
     }
-    function pager(page, total, go, status) {
-        const pages = Math.ceil(total/20);
-        const bar = line();
-        bar.classList.add('vc-pager');
-        if (page>1) bar.append(button('上一页',()=>go(page-1),status));
-        if (pages>1) bar.append(page+' / '+pages);
-        if (page<pages) bar.append(button('下一页',()=>go(page+1),status));
-        return bar;
-    }
-    function row(group, filters, status) {
-        const body = el('div','');
-        const details = el('div','vc-group');
-        async function expand(page) {
-            const {posts,total} = await request('list_history_posts',{...filters,code:group.code,page});
-            body.replaceChildren();
-            for (const p of posts) {
-                const link = createEl('a',{text:p.title,attrs:{target:'_blank',rel:'noopener noreferrer'}});
-                if (/^https?:\/\//i.test(p.url)) link.href = p.url;
-                body.append(el('div','vc-post',link,note(p.source_name+' · '+stamp(p.published_at))));
-            }
-            body.append(pager(page,total,expand,status));
-        }
-        const open = button((group.code||'未解析')+'  ›',async()=>{
-            if (body.childNodes.length) body.replaceChildren();
-            else await expand(1);
-        },status,'is-text vc-code');
-        const state = el('span','tag '+(group.collection==='collected'?'is-success is-light':''),
-            states[group.collection]);
-        const head = line(open,state,note(group.count+' 篇 · '+stamp(group.latest)));
-        for (const v of group.versions) {
-            const label = check(v.keyword+(v.processed?' · 已处理':' · 待处理'),false);
-            const box = label.firstChild;
-            box.disabled = !v.id || !group.code || group.multiple;
-            box.dataset.code = group.code;
-            box.dataset.version = v.id;
-            label.className = 'vc-pill'+(v.processed?' vc-marked':'');
-            head.append(label);
-        }
-        details.append(head);
-        if (group.matched_titles.length) details.append(note('收藏标题 · '+group.matched_titles.join('、')));
-        details.append(body);
-        return details;
-    }
     async function renderHistory(root) {
-        const [{sources:feeds},{keywords}] = await Promise.all([
-            request('list_feed_sources'),request('list_version_keywords')
-        ]);
-        const q = input('搜索标题，例如 LTX','','search');
+        const {sources:feeds} = await request('list_feed_sources');
+        const q = input('搜索原标题，例如 LTX','','search');
+        q.classList.remove('is-small');
+        q.maxLength = 256;
         const source = select('来源',[['','全部来源'],...feeds.map(f=>[f.id,f.name])]);
-        const version = select('版本',[['','全部版本'],...keywords.filter(k=>k.enabled).map(k=>[k.id,k.keyword])]);
         const state = select('收藏状态',[['','全部收藏状态'],...Object.entries(states)]);
         const processed = select('处理状态',[['','全部处理状态'],['no','待处理'],['yes','已处理']]);
         const status = note('');
-        const rows = el('div','');
-        const counter = el('strong','','');
+        const list = grid(['选择','番号','原标题','来源','发布时间','收藏状态','处理状态'],'vc-posts');
+        const pager = el('div','vc-pager');
+        const counter = el('strong','');
         const all = check('选择本页',false);
+        const done = button('标记已处理',()=>mark(true),status,'save-btn',sync);
+        const undo = button('撤销标记',()=>mark(false),status,'',sync);
         let current = 1;
         let sequence = 0;
         let filters;
+        let saving = false;
+        const boxes = () => Array.from(list.body.querySelectorAll('input[type=checkbox]'));
+        function sync() {
+            const items = boxes();
+            const count = items.filter(b=>b.checked).length;
+            all.firstChild.checked = count>0 && count===items.length;
+            all.firstChild.indeterminate = count>0 && count<items.length;
+            all.firstChild.disabled = saving || !items.length;
+            done.disabled = undo.disabled = saving || !count;
+            items.forEach(b=>{ b.disabled = saving; });
+        }
+        function postRow(post) {
+            const row = el('tr','');
+            const box = createEl('input',{props:{type:'checkbox'},dataset:{id:post.id},
+                attrs:{'aria-label':'选择 '+post.title}});
+            const link = createEl('a',{text:post.title,attrs:{target:'_blank',rel:'noopener noreferrer'}});
+            if (/^https?:\/\//i.test(post.url)) link.href = post.url;
+            const match = el('div',post.collection==='collected'?'vc-marked':'',states[post.collection]);
+            if (post.matched_titles.length) match.append(note(post.matched_titles.join('、')));
+            list.fill(row,box,post.code||'未解析',link,post.source_name,stamp(post.published_at),match,
+                el('span',post.processed?'vc-marked':'vc-muted',post.processed?'已处理':'待处理'));
+            return row;
+        }
         async function load(page=1,refresh=true) {
             const token = ++sequence;
             if (refresh) filters = {query:q.value,source_id:Number(val(source))||undefined,
-                version_id:Number(val(version))||undefined,collection:val(state),processed:val(processed)};
+                collection:val(state),processed:val(processed)};
             message(status,'正在核对收藏…');
-            all.firstChild.checked = false;
-            rows.replaceChildren();
+            list.body.replaceChildren();
+            pager.replaceChildren();
+            sync();
             counter.textContent = '';
+            root.closest('.modal-card-body').scrollTop = 0;
             try {
-                const {groups,total} = await request('search_history',{...filters,page});
+                const {posts,total} = await request('search_history',{...filters,page});
                 if (token!==sequence) return;
-                if (page>1 && !groups.length) return load(Math.max(1,Math.ceil(total/20)),false);
+                const pages = Math.ceil(total/20);
+                if (page>1 && !posts.length) return load(Math.max(1,pages),false);
                 current = page;
-                counter.textContent = total+' 组';
+                counter.textContent = total+' 篇';
                 message(status,!feeds.length?'请在设置 → 订阅管理中添加来源，或导入 TXT。':
-                    !total?'当前条件下没有记录。':'点击番号查看原帖，勾选具体版本后可批量操作。');
-                rows.replaceChildren(...groups.map(g=>row(g,filters,status)),
-                    pager(page,total,p=>load(p,false),status));
+                    !total?'当前条件下没有记录。':'');
+                list.body.replaceChildren(...posts.map(postRow));
+                if (pages>1) renderPagination(pager,page,pages);
+                sync();
             } catch (err) {
                 if (token===sequence) message(status,'收藏状态未知 · '+err.message,true);
             }
         }
-        all.onchange = () => rows.querySelectorAll('input:enabled').forEach(box=>{box.checked=all.firstChild.checked;});
+        pager.onclick = e=>{
+            const a = e.target.closest('[data-action="change-page"]');
+            if (a && !a.hasAttribute('disabled')) load(Number(a.dataset.page),false);
+        };
+        all.onchange = () => {
+            boxes().forEach(box=>{box.checked=all.firstChild.checked;});
+            sync();
+        };
+        list.body.onchange = sync;
         async function mark(flag) {
-            const items = Array.from(rows.querySelectorAll('input:enabled:checked'),
-                box=>({code:box.dataset.code,version_id:Number(box.dataset.version)}));
-            if (!items.length) throw new Error('请先勾选要处理的版本');
-            await request('set_processed',{items,processed:flag});
-            await load(current,false);
+            const post_ids = boxes().filter(box=>box.checked).map(box=>Number(box.dataset.id));
+            if (!post_ids.length || saving) return;
+            saving = true;
+            sync();
+            try {
+                await request('set_processed',{post_ids,processed:flag});
+                await load(current,false);
+            } finally {
+                saving = false;
+            }
         }
+        const search = button('',()=>load(),status,'is-info search-btn');
+        search.classList.remove('is-small');
+        search.append(el('span','icon',createSpriteSvg('search-btn-icon')),el('span','','搜索'));
         q.onkeydown = e => { if (e.key==='Enter' && !e.isComposing) load(); };
-        for (const sel of [source,version,state,processed]) sel.onchange = ()=>load();
-        root.replaceChildren(el('div','vc-options',line(q,button('搜索',()=>load(),status,'is-primary')),
-            line(source,version,state,processed)),line(counter,all,button('标记已处理',()=>mark(true),status,'is-primary'),
-                button('撤销标记',()=>mark(false),status)),status,rows);
+        for (const sel of [source,state,processed]) sel.onchange = ()=>load();
+        const field = el('div','field has-addons',el('div','control is-expanded',q),el('div','control',search));
+        root.replaceChildren(el('div','sticky-search',field,line(source,state,processed),
+            line(counter,all,done,undo),status),el('div','scroll-content',list.table,pager));
         await load();
     }
     async function render(id, fn) {

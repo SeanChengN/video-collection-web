@@ -55,7 +55,10 @@ function createPaginationEllipsis() {
 
 // 更新分页控件
 function updatePagination() {
-    const paginationDiv = document.getElementById('pagination');
+    renderPagination(document.getElementById('pagination'), currentPage, totalPages);
+}
+
+function renderPagination(paginationDiv, currentPage, totalPages) {
     if (!paginationDiv) return;
     clearElement(paginationDiv);
     if (totalPages <= 0) return;

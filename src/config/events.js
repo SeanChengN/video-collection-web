@@ -30,12 +30,9 @@ const event_map = {
     list_feed_sources: 1029,
     save_feed_source: 1030,
     request_feed_refresh: 1031,
-    list_version_keywords: 1032,
-    save_version_keyword: 1033,
     preview_history_import: 1034,
     confirm_history_import: 1035,
     search_history: 1036,
-    list_history_posts: 1037,
     set_processed: 1038
 };
 

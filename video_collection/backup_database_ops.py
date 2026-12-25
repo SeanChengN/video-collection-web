@@ -42,7 +42,7 @@ class IncompatibleSnapshot(ValueError):
 def require_subscription_snapshot(stream):
     """An old SQL dump cannot replace tables that it never contained."""
     required = {b'service_settings', b'service_emby_links', b'feed_sources', b'feed_posts',
-                b'feed_post_ids', b'post_codes', b'version_keywords', b'processing_state'}
+                b'feed_post_ids', b'post_codes'}
     for line in stream:
         if line.startswith(b'CREATE TABLE '):
             required.discard(line.split(b'`', 2)[1] if b'`' in line else b'')

@@ -68,10 +68,10 @@ class Results:
     def __init__(self):
         self.rows = iter([
             [('ABP-001 高清版',),('ABP-2',),('ABP-00101',)],
-            [(1,'LTX'),(2,'V2')], [('ABP-001',1)],
-            [(code+' '+word,'https://example.org/'+str(i),None,'demo',code,1)
-             for i,(code,word) in enumerate([('ABP-001','ltx'),('ABP-001','LTX'),
-                 ('ABP-001','V2'),('ABP-0010','LTX'),('ABP-002','LTX')])]
+            [(i, (code or '')+' '+word, 'https://example.org/'+str(i), None, 'demo', i == 1, code)
+             for i, (code, word) in enumerate([('ABP-001','ltx'), ('ABP-001','LTX'),
+                 ('ABP-001','V2'), ('ABP-0010','LTX'), ('ABP-002','LTX'),
+                 (None,'LTX'), ('ABP-001,ABP-002','LTX')], 1)]
         ])
 
     def execute(self, *_):
@@ -84,13 +84,33 @@ class Results:
         return self.results
 
 
-def test_exact_collection_and_independent_versions():
-    groups = history._groups(Results(),{'query':'LTX'},False)
-    assert [g['collection'] for g in groups] == ['collected','unmatched','ambiguous']
-    assert groups[0]['count']==2 and groups[0]['versions'][0]['processed']
-    other, = history._groups(Results(),{'collection':'collected','processed':'no'},False)
-    assert other['versions'][0]['keyword']=='V2' and other['count']==1
-    assert history._groups(Results(),{'collection':'collected','query':'LTX','processed':'no'},False)==[]
+def test_exact_collection_and_independent_posts():
+    result = history._posts(Results(), {'query':'ＬＴＸ'}, 0, 20)
+    assert result['total'] == 6
+    assert [p['collection'] for p in result['posts']] == [
+        'collected', 'collected', 'unmatched', 'ambiguous', 'ambiguous', 'ambiguous']
+    assert [p['processed'] for p in result['posts'][:2]] == [True, False]
+    assert result['posts'][-1]['code'] == 'ABP-001、ABP-002'
+    page = history._posts(Results(), {'query':'ltx', 'collection':'collected'}, 1, 1)
+    assert page['total'] == 2 and page['posts'][0]['id'] == 2
+
+
+@pytest.mark.parametrize('ids', [[], [False], [0], ['1'], [1]*501, [{'version_id':1,'code':'ABP-001'}]])
+def test_reject_invalid_post_ids(ids):
+    with pytest.raises(ValueError):
+        history.set_processed(dict(post_ids=ids, processed=True))
+
+
+@pytest.mark.parametrize('legacy', [True, False])
+def test_subscription_restore_accepts_both_schemas(legacy):
+    tables = ['service_settings','service_emby_links','feed_sources','feed_posts','feed_post_ids','post_codes']
+    if legacy:
+        tables.extend(['version_keywords','processing_state'])
+    def dump(names):
+        return BytesIO(''.join(f'CREATE TABLE `{name}` (\n' for name in names).encode())
+    require_subscription_snapshot(dump(tables))
+    with pytest.raises(IncompatibleSnapshot):
+        require_subscription_snapshot(dump(tables[1:]))
 
 
 def test_localhost_not_fetched(monkeypatch):

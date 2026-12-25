@@ -7,12 +7,9 @@ EVENTS = {
     1029: feed_collector.list_feed_sources,
     1030: feed_collector.save_feed_source,
     1031: feed_collector.request_feed_refresh,
-    1032: history_search.list_version_keywords,
-    1033: history_search.save_version_keyword,
     1034: history_store.preview_history_import,
     1035: history_store.confirm_history_import,
     1036: history_search.search_history,
-    1037: history_search.list_history_posts,
     1038: history_search.set_processed,
 }
 

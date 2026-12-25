@@ -1,22 +1,39 @@
 .vc-feeds {color:var(--vc-color-text); font-size:.92rem}
 .vc-feeds .vc-line {display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; margin:.65rem 0}
-.vc-feeds .vc-line > .input {flex:1 1 12rem; min-width:8rem}
-.vc-feeds .vc-line > label {display:flex; gap:.4rem; align-items:center}
-.vc-feeds .vc-line > .vc-num {flex:0 1 6rem; min-width:4rem}
+.vc-feeds .vc-line > label {display:flex; gap:var(--vc-space-1); align-items:center}
 .vc-feeds .vc-line > strong {font-variant-numeric:tabular-nums; margin-right:auto}
-.vc-feeds details {border-top:1px solid var(--vc-color-border); padding:.8rem 0}
-.vc-feeds summary {cursor:pointer; font-weight:600; overflow-wrap:anywhere}
 .vc-feeds .vc-muted {color:var(--vc-color-text-muted); font-size:.86rem}
 .vc-feeds .vc-alert {color:var(--vc-color-danger); overflow-wrap:anywhere}
-.vc-feeds .vc-group {border-top:1px solid var(--vc-color-border); padding:.45rem .3rem}
-.vc-feeds .vc-code {font-size:1.02rem; font-weight:650; min-width:8rem; text-align:left; color:var(--vc-color-primary); background:none; border:0; cursor:pointer}
-.vc-feeds .vc-post {padding:.65rem 1rem; display:grid; gap:.25rem; overflow-wrap:anywhere; background:var(--vc-color-surface-muted)}
-.vc-feeds .vc-pill {background:var(--vc-color-surface-muted); border:1px solid var(--vc-color-border); padding:.32rem .65rem; border-radius:1rem}
-.vc-feeds .vc-marked {color:var(--vc-color-success)}
-.vc-feeds .vc-pager {justify-content:center}
-.vc-feeds select {max-width:13rem}
-.vc-feeds .vc-options {margin:0 0 1rem; padding:.5rem .8rem; background:var(--vc-color-surface-muted); border-radius:.5rem}
-.vc-feeds input[type=checkbox] {accent-color:var(--vc-color-primary)}
+.vc-feeds .vc-marked {color:color-mix(in srgb,var(--vc-color-success) 62%,var(--vc-color-text)); font-weight:600}
+.vc-feeds input[type=checkbox] {accent-color:var(--vc-color-primary); cursor:pointer}
+.vc-feeds input[type=file], .vc-feeds .select, .vc-grid * {min-width:0; max-width:100%}
+.vc-feeds .select select {max-width:100%; background:var(--vc-color-surface); color:var(--vc-color-text)}
+.vc-feeds .vc-import {padding:var(--vc-space-3) 0; border-block:1px solid var(--vc-color-border)}
+.vc-feeds .vc-fields {display:grid; gap:var(--vc-space-2)}
+.vc-grid td .vc-line {margin:0; gap:var(--vc-space-1)}
+.vc-grid.table td:last-child {white-space:normal; overflow-wrap:anywhere}
+.vc-grid a {color:var(--vc-color-primary); overflow-wrap:anywhere}
+.vc-grid a:hover {text-decoration:underline}
+.vc-grid tr:has(input[data-id]:checked) td {background:var(--vc-color-primary-soft)}
+.vc-feeds .button:disabled {opacity:.55; cursor:not-allowed}
+.vc-feeds .vc-pager {padding-block:var(--vc-space-4)}
+#historyModal .sticky-search {background:var(--vc-color-surface); z-index:3; padding-block:var(--vc-space-3)}
+#historyModal .has-addons .control.is-expanded {flex:1 1 0; min-width:0}
+#historyModal .has-addons .control:last-child {flex:none}
+#historyModal .sticky-search .vc-line:last-of-type {margin-bottom:0}
+#historyModal .scroll-content {padding-bottom:var(--vc-space-4)}
+@media(min-width:769px){
+    .settings-modal:has(:is([data-tab="connections"],[data-tab="feeds"]).is-active) .modal-card {width:min(96vw,1040px)}
+    .vc-services th:nth-child(2) {width:39%}
+    .vc-services th:last-child, .vc-sources th:last-child {width:20%}
+    .vc-sources th:nth-child(2) {width:28%}
+    .vc-sources th:nth-child(3) {width:11%}
+    .vc-sources th:nth-child(4) {width:17%}
+    .vc-posts th:first-child {width:4rem}
+    .vc-posts th:nth-child(3) {width:36%}
+    .vc-posts th:nth-child(5) {width:15%}
+    .vc-posts th:last-child {width:6rem}
+}
 #historyModal .modal-card, #gatewayModal .modal-card {width:min(96vw,1080px); height:86vh; max-width:96vw}
 #gatewayModal iframe {display:block; width:100%; height:calc(100% - 2rem); border:0}
 .function-tools .vc-feed-tool {--btn-color:var(--vc-color-primary)}
@@ -24,11 +41,20 @@
 @media(max-width:768px){
     body .function-tools .buttons {grid-template-columns:repeat(4,minmax(0,1fr))}
     .settings-modal .settings-tabs li {min-width:5rem}
+    .vc-feeds .vc-grid tr {background:var(--vc-color-surface-muted)}
+    .vc-feeds .vc-grid td {display:grid; grid-template-columns:6.5em minmax(0,1fr); font-size:.95rem; gap:var(--vc-space-2)}
+    .vc-feeds .vc-grid td::before {color:var(--vc-color-text-muted); font-weight:500}
+    .vc-feeds .vc-posts td:nth-child(3) {grid-template-columns:minmax(0,1fr); font-size:1rem}
+    .vc-feeds .vc-line .select {flex:1 1 auto}
+    .vc-feeds .vc-line select {width:100%}
+    #historyModal .scroll-content {padding-inline:var(--vc-space-2)}
+}
+@media(max-height:550px){
+    #historyModal .sticky-search {position:static}
 }
 .settings-modal .settings-tabs {flex-wrap:wrap}
 @media(max-width:640px){
     .vc-feeds .vc-line {gap:.45rem}
-    #historyModal .modal-card-body {padding:.7rem}
-    .vc-feeds .vc-code {min-width:6rem}
+    #historyModal .sticky-search {padding:var(--vc-space-2)}
     .settings-modal .settings-tabs li {padding:.45rem}
 }

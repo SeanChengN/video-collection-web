@@ -114,6 +114,7 @@
 }
 
 /* 模态框特定样式 */
+#historyModal .modal-card-body,
 #embyModal .modal-card-body {
     padding: 0 !important;
     overflow: auto;
