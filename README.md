@@ -20,6 +20,6 @@
 
 ## NAS 测试镜像
 
-主分支应用代码变更通过前端构建和回归测试后，GitHub Actions 发布 linux/amd64 与 linux/arm64 镜像。也可以从 Actions 手动运行 Build and publish container。测试标签为 ghcr.io/seanchengn/video-collection-web:edge，固定版本标签为 sha- 加提交号前 12 位。严格复现请使用工作流摘要中的 sha256 摘要。
+主分支应用代码变更通过前端构建和回归测试后，GitHub Actions 发布 linux/amd64 镜像。也可以从 Actions 手动运行 Build and publish container。测试标签为 ghcr.io/seanchengn/video-collection-web:edge，固定版本标签为 sha- 加提交号前 12 位。严格复现请使用工作流摘要中的 sha256 摘要。
 
 测试时在独立目录使用 docker-compose.build.yml 的副本，保留 web 服务的 service_keys 挂载和数据库配置，将 web 的 build 段替换为 image 字段。与生产环境并行时，请使用独立的项目名、容器名、端口和数据目录。新版本首次启动会迁移数据库，不要连接生产库。
