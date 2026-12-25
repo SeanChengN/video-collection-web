@@ -1034,6 +1034,12 @@
                                 </svg>
                             </span>
                         </a>
+                        <a href="#" class="button tool-btn vc-feed-tool" title="迅雷网关" aria-label="迅雷网关" data-action="open-modal" data-modal-id="gatewayModal" data-toolbar-modal="gatewayModal">
+                            <span class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-label="迅雷网关"><path d="M3 20V5h18v15M3 10h18M13 12l-4 5h5l-3 5"/></svg></span>
+                        </a>
+                        <a href="#" class="button tool-btn vc-feed-tool" title="订阅历史" aria-label="订阅历史" data-action="open-modal" data-modal-id="historyModal" data-toolbar-modal="historyModal">
+                            <span class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-label="订阅历史"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></span>
+                        </a>
                         <a href="#" class="button tool-btn emby-btn" data-action="open-modal" data-modal-id="embyModal" data-toolbar-modal="embyModal">
                             <span class="icon">
                                 <svg width="64" height="64" fill="currentColor" stroke="none" aria-label="Emby">
@@ -1414,6 +1420,50 @@
     </div>
 </div>
 
+<div class="modal" id="gatewayModal">
+    <div class="modal-background"></div>
+    <div class="modal-card">
+        <header class="modal-card-head">
+            <p class="modal-card-title">迅雷网关</p>
+            <div class="modal-card-controls">
+                <button class="modal-control-button minimize" data-action="minimize-modal" data-modal-id="gatewayModal" aria-label="最小化窗口">
+                    <svg aria-label="最小化">
+                        <use href="../static/sprite.svg#minimize-icon"></use>
+                    </svg>
+                </button>
+                <button class="modal-control-button close" data-action="close-gateway-modal" aria-label="关闭窗口">
+                    <svg aria-label="关闭">
+                        <use href="../static/sprite.svg#close-icon"></use>
+                    </svg>
+                </button>
+            </div>
+        </header>
+        <section class="modal-card-body vc-feeds"><a href="/services/thunder_gateway" target="_blank" rel="noopener noreferrer">在新标签页打开 ↗</a><iframe title="迅雷网关"></iframe></section>
+    </div>
+</div>
+
+<div class="modal" id="historyModal">
+    <div class="modal-background"></div>
+    <div class="modal-card">
+        <header class="modal-card-head">
+            <p class="modal-card-title">订阅历史</p>
+            <div class="modal-card-controls">
+                <button class="modal-control-button minimize" data-action="minimize-modal" data-modal-id="historyModal" aria-label="最小化窗口">
+                    <svg aria-label="最小化">
+                        <use href="../static/sprite.svg#minimize-icon"></use>
+                    </svg>
+                </button>
+                <button class="modal-control-button close" data-action="close-history-modal" aria-label="关闭窗口">
+                    <svg aria-label="关闭">
+                        <use href="../static/sprite.svg#close-icon"></use>
+                    </svg>
+                </button>
+            </div>
+        </header>
+        <section class="modal-card-body vc-feeds"><div id="vc-history"></div></section>
+    </div>
+</div>
+
 <!-- Emby搜索模态框 -->
 <div class="modal" id="embyModal">
     <div class="modal-background"></div>
@@ -1664,10 +1714,14 @@
                 <li data-tab="ratings">
                     评分维度 <span class="tag is-info rating-counter">0</span>
                 </li>
+                <li data-tab="connections">服务连接</li>
+                <li data-tab="feeds">订阅管理</li>
                 <li data-tab="maintenance">
                     系统维护
                 </li>
             </div>
+            <div class="settings-content vc-feeds" id="connectionsSettings" style="display:none"></div>
+            <div class="settings-content vc-feeds" id="feedsSettings" style="display:none"></div>
             <div class="settings-content" id="tagsSettings">
                 <div class="add-item-form mb-3">
                     <input type="text" class="input" id="newTagInput" placeholder="输入新标签名称">

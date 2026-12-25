@@ -1,3 +1,6 @@
+from .backup_database_ops import IncompatibleSnapshot
+
+
 class ApiMaintenanceHandlersMixin:
     def list_db_backups_handler(self, data, method='GET'):
         try:
@@ -87,6 +90,8 @@ class ApiMaintenanceHandlersMixin:
                 "pre_restore_backup": pre_restore_backup,
                 "restored_backup": restore_result
             })
+        except IncompatibleSnapshot as error:
+            return self.dependencies.json_error(str(error), 400)
         except FileNotFoundError as e:
             self.dependencies.log_exception('Restore database backup', e)
             return self.dependencies.json_error('数据库恢复工具或备份文件不可用', 500)

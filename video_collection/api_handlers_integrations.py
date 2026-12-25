@@ -13,6 +13,10 @@ from urllib.parse import urlsplit
 
 from PIL import Image, UnidentifiedImageError
 
+from video_collection.service_settings import (
+    get_service_url, local_item_id, scoped_item_id, serialized_emby_link,
+)
+
 
 EXTERNAL_IMAGE_CHUNK_BYTES = 64 * 1024
 EXTERNAL_IMAGE_USER_AGENT = 'video-collection-image-import/1.0'
@@ -34,24 +38,25 @@ class ApiIntegrationHandlersMixin:
 
     def emby_item_payload(self, item):
         item_id = str((item or {}).get('Id', '')).strip()
-        if not item_id:
+        if not EMBY_ITEM_ID_PATTERN.fullmatch(item_id):
             return None
+        media_id = scoped_item_id(item_id)
 
         image_tag = ((item or {}).get('ImageTags') or {}).get('Primary', '')
-        image_url = f'/emby/image/{quote(item_id, safe="")}'
+        image_url = f'/emby/image/{quote(media_id, safe="")}'
         if image_tag:
             image_url = f'{image_url}?tag={quote(str(image_tag), safe="")}'
         return {
-            'id': item_id,
+            'id': media_id,
             'name': (item or {}).get('Name', ''),
             'runtimeTicks': (item or {}).get('RunTimeTicks'),
             'imageTag': image_tag,
             'imageUrl': image_url,
-            'streamUrl': f'/emby/stream/{quote(item_id, safe="")}'
+            'streamUrl': f'/emby/stream/{quote(media_id, safe="")}'
         }
 
     def emby_playback_payload(self, item_id, name=''):
-        safe_id = quote(str(item_id), safe='')
+        safe_id = quote(scoped_item_id(str(item_id)), safe='')
         return {
             'id': str(item_id),
             'name': name or '',
@@ -134,6 +139,7 @@ class ApiIntegrationHandlersMixin:
             if callable(close):
                 close()
 
+    @serialized_emby_link
     def resolve_movie_emby_playback_handler(self, data, method='POST'):
         title = str((data or {}).get('title', '')).strip()
         refresh = bool((data or {}).get('refresh'))
@@ -179,6 +185,7 @@ class ApiIntegrationHandlersMixin:
             ]
             if len(exact_matches) == 1:
                 matched = exact_matches[0]
+                matched['id'] = local_item_id(matched['id'])
                 if not self.set_movie_emby_item_id(title, matched['id']):
                     return self.dependencies.jsonify({'success': False, 'message': 'Movie was not found'}), 404
                 return self.dependencies.jsonify({
@@ -197,9 +204,10 @@ class ApiIntegrationHandlersMixin:
                 'message': 'Emby service is temporarily unavailable'
             }), 502
 
+    @serialized_emby_link
     def link_movie_emby_handler(self, data, method='POST'):
         title = str((data or {}).get('title', '')).strip()
-        item_id = str((data or {}).get('emby_item_id', '')).strip()
+        item_id = local_item_id(str((data or {}).get('emby_item_id', '')).strip())
         if not title or not EMBY_ITEM_ID_PATTERN.fullmatch(item_id):
             return self.dependencies.jsonify({'success': False, 'message': 'Invalid movie link'}), 400
 
@@ -232,13 +240,15 @@ class ApiIntegrationHandlersMixin:
                     'csrf_token': self.dependencies.get_csrf_token(),
                     'api_events': self.dependencies.api_event_metadata(),
                     'services': {
-                        'emby': bool(os.environ.get('EMBY_SERVER_URL', '').strip()),
+                        'emby': bool(get_service_url('emby')),
                         'jackett': bool(self.dependencies.get_service_url('jackett')),
-                        'thunder': bool(self.dependencies.get_service_url('thunder'))
+                        'thunder': bool(self.dependencies.get_service_url('thunder')),
+                        'thunder_gateway': bool(self.dependencies.get_service_url('thunder_gateway'))
                     },
                     'service_routes': {
                         'jackett': '/services/jackett',
-                        'thunder': '/services/thunder'
+                        'thunder': '/services/thunder',
+                        'thunder_gateway': '/services/thunder_gateway'
                     }
                 }
             })
@@ -310,6 +320,7 @@ class ApiIntegrationHandlersMixin:
         return self.dependencies.jsonify(payload)
 
     # 相似度计算相关代码
+    @serialized_emby_link
     def search_emby_handler(self, data, method='POST'):
         try:
             query = data.get('query', '').strip()
@@ -337,23 +348,9 @@ class ApiIntegrationHandlersMixin:
             emby_data = response.json()
             items = []
             for item in emby_data.get('Items', []):
-                item_id = str(item.get('Id', '')).strip()
-                if not item_id:
-                    continue
-
-                image_tag = (item.get('ImageTags') or {}).get('Primary', '')
-                image_url = f'/emby/image/{quote(item_id, safe="")}'
-                if image_tag:
-                    image_url = f'{image_url}?tag={quote(str(image_tag), safe="")}'
-
-                items.append({
-                    'id': item_id,
-                    'name': item.get('Name', ''),
-                    'runtimeTicks': item.get('RunTimeTicks'),
-                    'imageTag': image_tag,
-                    'imageUrl': image_url,
-                    'streamUrl': f'/emby/stream/{quote(item_id, safe="")}'
-                })
+                candidate = self.emby_item_payload(item)
+                if candidate:
+                    items.append(candidate)
 
             return self.dependencies.jsonify({
                 "success": True,

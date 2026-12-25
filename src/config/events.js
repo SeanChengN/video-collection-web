@@ -24,7 +24,19 @@ const event_map = {
     check_wtl_status: 1023,
     delete_video_file: 1024,
     resolve_movie_emby_playback: 1025,
-    link_movie_emby: 1026
+    link_movie_emby: 1026,
+    get_service_settings: 1027,
+    save_service_settings: 1028,
+    list_feed_sources: 1029,
+    save_feed_source: 1030,
+    request_feed_refresh: 1031,
+    list_version_keywords: 1032,
+    save_version_keyword: 1033,
+    preview_history_import: 1034,
+    confirm_history_import: 1035,
+    search_history: 1036,
+    list_history_posts: 1037,
+    set_processed: 1038
 };
 
 window.event_map = event_map;

@@ -13,6 +13,8 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from video_collection import database, movie_metadata, schema, security
 from video_collection.config import env_bool, env_int
 from video_collection.paths import is_path_inside
+from video_collection import feed_collector, service_settings
+from video_collection.subscription_api import register_subscription_events, initialize_subscriptions
 from video_collection import uploads as upload_helpers
 from video_collection import videos as video_helpers
 from video_collection.api_handlers import ApiHandlerDependencies, ApiHandlers
@@ -320,13 +322,10 @@ def delete_uploaded_image(filename):
     )
 
 def get_service_url(service_name):
-    env_name = {
-        'jackett': 'JACKETT_URL',
-        'thunder': 'THUNDER_URL'
-    }.get(service_name)
-    if not env_name:
+    if service_name not in ('jackett', 'thunder', 'thunder_gateway'):
         return ''
-    return os.environ.get(env_name, '').strip().rstrip('/')
+    return service_settings.get_service_url(service_name)
+
 
 def build_service_redirect_url(service_name):
     return _media_routes.build_service_redirect_url(service_name)
@@ -349,7 +348,8 @@ emby_client = EmbyClient(
     client_name=EMBY_CLIENT_NAME,
     device_name=EMBY_DEVICE_NAME,
     device_id=EMBY_DEVICE_ID,
-    client_version=EMBY_CLIENT_VERSION
+    client_version=EMBY_CLIENT_VERSION,
+    settings_provider=service_settings.get_emby_settings
 )
 EMBY_TOKEN_CACHE = emby_client.token_cache
 
@@ -514,7 +514,11 @@ def run_full_backup_restore(filename):
 
 
 def run_backup_restore(filename):
-    return backup_service.run_backup_restore(filename)
+    feed_collector.invalidate_jobs()
+    result = backup_service.run_backup_restore(filename)
+    if not init_db():
+        raise RuntimeError('恢复后初始化失败，请检查备份')
+    return result
 
 
 def format_backup_file(filename, path):
@@ -683,7 +687,7 @@ def migrate_movie_emby_link_schema(conn, cursor):
 # Database initialization
 def init_db():
     try:
-        return schema.initialize_database(
+        initialized = schema.initialize_database(
             get_db_connection,
             logger,
             ensure_index,
@@ -691,6 +695,7 @@ def init_db():
             migrate_movie_images_schema,
             migrate_movie_emby_link_schema
         )
+        return initialized and initialize_subscriptions(get_db_connection)
     except Exception as e:
         log_exception('Database initialization', e)
         return False
@@ -979,6 +984,8 @@ API_EVENTS.update({
     1026: api_event('link_movie_emby', link_movie_emby_handler, methods=('POST',))
 })
 
+register_subscription_events(API_EVENTS, api_event, _api_handlers.dependencies)
+
 APP_INITIALIZATION_LOCK = threading.Lock()
 APP_INITIALIZED = False
 
@@ -1004,6 +1011,8 @@ def initialize_application(startup_debug_enabled=None):
 if __name__ == "__main__":
     startup_debug_enabled = debug_enabled()
     if initialize_application(startup_debug_enabled):
+        if not startup_debug_enabled or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
+            feed_collector.start_collector(DB_MAINTENANCE_LOCK)
         app.run(
             debug=startup_debug_enabled,
             host=os.environ.get('FLASK_RUN_HOST', '0.0.0.0'),

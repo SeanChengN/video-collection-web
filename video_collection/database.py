@@ -8,6 +8,7 @@ def build_db_config(environ=None):
     environ = environ or os.environ
     return {
         "host": environ["DB_HOST"],
+        **({"port": int(environ["DB_PORT"])} if environ.get("DB_PORT") else {}),
         "user": environ["DB_USER"],
         "password": environ["DB_PASSWORD"],
         "database": environ["DB_DATABASE"]

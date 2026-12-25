@@ -15,6 +15,7 @@ const sourceFiles = [
   'src/styles/40-images-rating-cells.css',
   'src/styles/50-modals-results.css',
   'src/styles/60-settings.css',
+  'src/styles/65-subscriptions.css',
   'src/styles/70-search-effects-alerts.css'
 ];
 const outputFile = 'static/non-critical.css';

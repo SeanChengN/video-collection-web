@@ -14,6 +14,7 @@ const sourceFiles = [
   'src/main/30-settings/10-tags-ratings.js',
   'src/main/30-settings/20-maintenance-render.js',
   'src/main/30-settings/30-maintenance-actions.js',
+  'src/main/30-settings/40-subscriptions.js',
   'src/main/40-search/00-filter-data.js',
   'src/main/40-search/10-state-url.js',
   'src/main/40-search/20-search-actions.js',

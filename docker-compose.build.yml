@@ -21,6 +21,8 @@ services:
       EMBY_PASSWORD: ${EMBY_PASSWORD:-}
       JACKETT_URL: ${JACKETT_URL:-}
       THUNDER_URL: ${THUNDER_URL:-}
+      THUNDER_GATEWAY_URL: ${THUNDER_GATEWAY_URL:-}
+      RSS_ALLOWED_HOSTS: ${RSS_ALLOWED_HOSTS:-}
       VIDEO_LIBRARY_ROOT: /videos
       APP_ACCESS_TOKEN: ${APP_ACCESS_TOKEN:-}
       SECRET_KEY: ${SECRET_KEY:-}
@@ -38,6 +40,7 @@ services:
       - ./images:/images
       - ./videos:/videos
       - ./backups:/backups
+      - service_keys:/var/lib/video-collection/keys
     healthcheck:
       test: ["CMD", "python", "/app/healthcheck.py"]
       interval: 30s
@@ -64,3 +67,6 @@ services:
       timeout: 5s
       start_period: 30s
       retries: 3
+
+volumes:
+  service_keys:

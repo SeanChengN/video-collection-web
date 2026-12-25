@@ -35,10 +35,28 @@ def database_upgrade_command_hint():
     return 'docker compose exec db sh -c \'mariadb-upgrade -uroot -p"$MYSQL_ROOT_PASSWORD"\''
 
 
+class IncompatibleSnapshot(ValueError):
+    pass
+
+
+def require_subscription_snapshot(stream):
+    """An old SQL dump cannot replace tables that it never contained."""
+    required = {b'service_settings', b'service_emby_links', b'feed_sources', b'feed_posts',
+                b'feed_post_ids', b'post_codes', b'version_keywords', b'processing_state'}
+    for line in stream:
+        if line.startswith(b'CREATE TABLE '):
+            required.discard(line.split(b'`', 2)[1] if b'`' in line else b'')
+            if not required:
+                return
+    raise IncompatibleSnapshot('备份缺少订阅或服务配置表。请先在空库中恢复旧版备份并升级，再生成完整备份。')
+
+
 class BackupDatabaseOpsMixin:
     def backup_command_env(self):
         env = os.environ.copy()
         env['MYSQL_PWD'] = self.db_config['password']
+        if 'port' in self.db_config:
+            env['MYSQL_TCP_PORT'] = str(self.db_config['port'])
         return env
 
     def get_database_upgrade_diagnostics(self):
@@ -134,6 +152,8 @@ class BackupDatabaseOpsMixin:
             self.db_config['database']
         ]
         opener = gzip.open if backup_path.endswith('.gz') else open
+        with opener(backup_path, 'rb') as dump:
+            require_subscription_snapshot(dump)
 
         try:
             with opener(backup_path, 'rb') as input_file, open(error_path, 'wb') as error_file:

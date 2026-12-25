@@ -1,4 +1,10 @@
 # Version control
+.github/
+.agents/
+.codegraph/
+.recycle-bin/
+**/.recycle-bin/
+**/*.key
 .git
 .gitignore
 .gitattributes
