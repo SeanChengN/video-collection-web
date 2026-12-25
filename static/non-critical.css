@@ -6310,7 +6310,10 @@ button.movie-card-cover {
 .vc-feeds {color:var(--vc-color-text); font-size:.92rem}
 .vc-feeds .vc-line {display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; margin:.65rem 0}
 .vc-feeds .vc-line > label {display:flex; gap:var(--vc-space-1); align-items:center}
-.vc-feeds .vc-line > strong {font-variant-numeric:tabular-nums; margin-right:auto}
+.vc-feeds strong {color:inherit}
+.vc-history-count {font-variant-numeric:tabular-nums; margin-right:auto}
+.vc-history-count .results-count-summary {margin:0; color:var(--vc-color-text-muted)}
+.vc-feeds .button.is-small {width:auto; flex:none}
 .vc-feeds .vc-muted {color:var(--vc-color-text-muted); font-size:.86rem}
 .vc-feeds .vc-alert {color:var(--vc-color-danger); overflow-wrap:anywhere}
 .vc-feeds .vc-marked {color:color-mix(in srgb,var(--vc-color-success) 62%,var(--vc-color-text)); font-weight:600}
@@ -6319,7 +6322,7 @@ button.movie-card-cover {
 .vc-feeds .select select {max-width:100%; background:var(--vc-color-surface); color:var(--vc-color-text)}
 .vc-feeds .vc-import {padding:var(--vc-space-3) 0; border-block:1px solid var(--vc-color-border)}
 .vc-feeds .vc-fields {display:grid; gap:var(--vc-space-2)}
-.vc-grid td .vc-line {margin:0; gap:var(--vc-space-1)}
+.vc-grid td .vc-line {margin:0; gap:var(--vc-space-2)}
 .vc-grid.table td:last-child {white-space:normal; overflow-wrap:anywhere}
 .vc-grid a {color:var(--vc-color-primary); overflow-wrap:anywhere}
 .vc-grid a:hover {text-decoration:underline}
@@ -6346,15 +6349,18 @@ button.movie-card-cover {
 #historyModal .modal-card, #gatewayModal .modal-card {width:min(96vw,1080px); height:86vh; max-width:96vw}
 #gatewayModal iframe {display:block; width:100%; height:calc(100% - 2rem); border:0}
 .function-tools .vc-feed-tool {--btn-color:var(--vc-color-primary)}
+/* Keep outline icons unfilled when toolbar hover and active styles change the color. */
+.function-tools .tool-btn.vc-feed-tool svg {fill:none}
 .function-tools [data-toolbar-modal="historyModal"] {--btn-color:var(--vc-tool-duplicate, #d97706)}
 @media(max-width:768px){
     body .function-tools .buttons {grid-template-columns:repeat(4,minmax(0,1fr))}
-    .settings-modal .settings-tabs li {min-width:5rem}
+    .settings-modal .settings-tabs {flex:none; height:auto}
+    .settings-modal .settings-tabs li {min-width:max-content}
     .vc-feeds .vc-grid tr {background:var(--vc-color-surface-muted)}
     .vc-feeds .vc-grid td {display:grid; grid-template-columns:6.5em minmax(0,1fr); font-size:.95rem; gap:var(--vc-space-2)}
     .vc-feeds .vc-grid td::before {color:var(--vc-color-text-muted); font-weight:500}
     .vc-feeds .vc-posts td:nth-child(3) {grid-template-columns:minmax(0,1fr); font-size:1rem}
-    .vc-feeds .vc-line .select {flex:1 1 auto}
+    .vc-feeds .vc-line .select {flex:1 1 auto; height:auto}
     .vc-feeds .vc-line select {width:100%}
     #historyModal .scroll-content {padding-inline:var(--vc-space-2)}
 }
@@ -6365,7 +6371,10 @@ button.movie-card-cover {
 @media(max-width:640px){
     .vc-feeds .vc-line {gap:.45rem}
     #historyModal .sticky-search {padding:var(--vc-space-2)}
-    .settings-modal .settings-tabs li {padding:.45rem}
+    .settings-modal .settings-tabs li {padding:var(--vc-space-1)}
+    .vc-feeds .vc-line:has(.vc-history-count) {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+    .vc-history-count + label {justify-self:end}
+    .vc-grid .button.is-small {white-space:normal; overflow-wrap:anywhere}
 }
 /*----------------------------------------
   搜索电影相关样式

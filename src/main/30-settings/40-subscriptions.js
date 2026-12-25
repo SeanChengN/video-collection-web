@@ -35,8 +35,7 @@ const VCFeeds = (() => {
         return result;
     }
     function button(label, action, status, style='', onFinish=null) {
-        const btn = el('button','button is-small '+style,label);
-        btn.type = 'button';
+        const btn = createActionButton({ className:'button is-small '+style, text:label });
         btn.addEventListener('click', async () => {
             btn.disabled = true;
             try { await action(); }
@@ -219,7 +218,7 @@ const VCFeeds = (() => {
         const status = note('');
         const list = grid(['选择','番号','原标题','来源','发布时间','收藏状态','处理状态'],'vc-posts');
         const pager = el('div','vc-pager');
-        const counter = el('strong','');
+        const counter = el('div','vc-history-count');
         const all = check('选择本页',false);
         const done = button('标记已处理',()=>mark(true),status,'save-btn',sync);
         const undo = button('撤销标记',()=>mark(false),status,'',sync);
@@ -265,7 +264,7 @@ const VCFeeds = (() => {
                 const pages = Math.ceil(total/20);
                 if (page>1 && !posts.length) return load(Math.max(1,pages),false);
                 current = page;
-                counter.textContent = total+' 篇';
+                counter.replaceChildren(createResultsCountSummary(total,'篇'));
                 message(status,!feeds.length?'请在设置 → 订阅管理中添加来源，或导入 TXT。':
                     !total?'当前条件下没有记录。':'');
                 list.body.replaceChildren(...posts.map(postRow));
@@ -296,9 +295,9 @@ const VCFeeds = (() => {
                 saving = false;
             }
         }
-        const search = button('',()=>load(),status,'is-info search-btn');
+        const search = button('搜索',()=>load(),status,'is-info search-btn');
         search.classList.remove('is-small');
-        search.append(el('span','icon',createSpriteSvg('search-btn-icon')),el('span','','搜索'));
+        search.prepend(el('span','icon',createSpriteSvg('search-btn-icon')));
         q.onkeydown = e => { if (e.key==='Enter' && !e.isComposing) load(); };
         for (const sel of [source,state,processed]) sel.onchange = ()=>load();
         const field = el('div','field has-addons',el('div','control is-expanded',q),el('div','control',search));
