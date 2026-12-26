@@ -1,10 +1,10 @@
 function openStaticModalById(modalId) {
     const modalOpeners = {
         duplicateModal: openDuplicateModal,
-        jackettModal: openJackettModal,
+        jackettModal: () => openServiceModal('jackettModal'),
         wtlModal: openWtlModal,
-        thunderModal: openThunderModal,
-        gatewayModal: VCFeeds.gateway,
+        thunderModal: () => openServiceModal('thunderModal'),
+        gatewayModal: () => openServiceModal('gatewayModal'),
         historyModal: VCFeeds.history,
         embyModal: openEmbyModal,
         thumbnailModal: openThumbnailModal,
@@ -174,17 +174,6 @@ function initDynamicEventDelegates() {
         });
     }
 }
-
-let serviceConfig = {};
-
-// 页面加载时获取所有服务配置
-callApi(event_map.get_services_config)
-    .then(result => {
-        if (result.success) {
-            serviceConfig = result.data;
-        }
-    });
-
 
 // 窗口拖拽相关代码
 let zIndexCounter = 1000;

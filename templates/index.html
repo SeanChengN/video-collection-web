@@ -1035,10 +1035,18 @@
                             </span>
                         </a>
                         <a href="#" class="button tool-btn vc-feed-tool" title="迅雷网关" aria-label="迅雷网关" data-action="open-modal" data-modal-id="gatewayModal" data-toolbar-modal="gatewayModal">
-                            <span class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-label="迅雷网关"><path d="M3 20V5h18v15M3 10h18M13 12l-4 5h5l-3 5"/></svg></span>
+                            <span class="icon">
+                                <svg width="64" height="64" fill="currentColor" aria-label="迅雷网关">
+                                    <use href="../static/sprite.svg#gateway-icon"></use>
+                                </svg>
+                            </span>
                         </a>
                         <a href="#" class="button tool-btn vc-feed-tool" title="订阅历史" aria-label="订阅历史" data-action="open-modal" data-modal-id="historyModal" data-toolbar-modal="historyModal">
-                            <span class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-label="订阅历史"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></span>
+                            <span class="icon">
+                                <svg width="64" height="64" fill="currentColor" aria-label="订阅历史">
+                                    <use href="../static/sprite.svg#rss-history-icon"></use>
+                                </svg>
+                            </span>
                         </a>
                         <a href="#" class="button tool-btn emby-btn" data-action="open-modal" data-modal-id="embyModal" data-toolbar-modal="embyModal">
                             <span class="icon">
@@ -1371,12 +1379,16 @@
     </div>
 </div>
 <!-- Jackett模态框 -->
-<div class="modal" id="jackettModal">
+<div class="modal" id="jackettModal" data-service="jackett">
     <div class="modal-background"></div>
     <div class="modal-card">
         <header class="modal-card-head">
             <p class="modal-card-title">Jackett</p>
             <div class="modal-card-controls">
+                <a class="modal-control-button service-external" target="_blank" rel="noopener noreferrer"
+                   title="在新标签页打开" aria-label="在新标签页打开Jackett" hidden>
+                    <svg aria-hidden="true"><use href="../static/sprite.svg#external-link-icon"></use></svg>
+                </a>
                 <button class="modal-control-button minimize" data-action="minimize-modal" data-modal-id="jackettModal" aria-label="最小化窗口">
                     <svg aria-label="最小化">
                         <use href="../static/sprite.svg#minimize-icon"></use>
@@ -1389,19 +1401,24 @@
                 </button>
             </div>
         </header>
-        <section class="modal-card-body" style="padding: 0;">
-            <iframe style="width: 100%; height: 80vh; border: none;"></iframe>
+        <section class="modal-card-body">
+            <p class="service-notice" role="status" hidden></p>
+            <iframe title="Jackett" hidden></iframe>
         </section>
     </div>
 </div>
 
 <!-- 迅雷模态框 -->
-<div class="modal" id="thunderModal">
+<div class="modal" id="thunderModal" data-service="thunder">
     <div class="modal-background"></div>
     <div class="modal-card">
         <header class="modal-card-head">
             <p class="modal-card-title">迅雷下载</p>
             <div class="modal-card-controls">
+                <a class="modal-control-button service-external" target="_blank" rel="noopener noreferrer"
+                   title="在新标签页打开" aria-label="在新标签页打开迅雷下载" hidden>
+                    <svg aria-hidden="true"><use href="../static/sprite.svg#external-link-icon"></use></svg>
+                </a>
                 <button class="modal-control-button minimize" data-action="minimize-modal" data-modal-id="thunderModal" aria-label="最小化窗口">
                     <svg aria-label="最小化">
                         <use href="../static/sprite.svg#minimize-icon"></use>
@@ -1414,18 +1431,23 @@
                 </button>
             </div>
         </header>		
-        <section class="modal-card-body" style="padding: 0; overflow-x: auto;">
-            <iframe style="width: 100%; height: 80vh; border: none;"></iframe>
+        <section class="modal-card-body">
+            <p class="service-notice" role="status" hidden></p>
+            <iframe title="迅雷下载" hidden></iframe>
         </section>
     </div>
 </div>
 
-<div class="modal" id="gatewayModal">
+<div class="modal" id="gatewayModal" data-service="thunder_gateway">
     <div class="modal-background"></div>
     <div class="modal-card">
         <header class="modal-card-head">
             <p class="modal-card-title">迅雷网关</p>
             <div class="modal-card-controls">
+                <a class="modal-control-button service-external" target="_blank" rel="noopener noreferrer"
+                   title="在新标签页打开" aria-label="在新标签页打开迅雷网关" hidden>
+                    <svg aria-hidden="true"><use href="../static/sprite.svg#external-link-icon"></use></svg>
+                </a>
                 <button class="modal-control-button minimize" data-action="minimize-modal" data-modal-id="gatewayModal" aria-label="最小化窗口">
                     <svg aria-label="最小化">
                         <use href="../static/sprite.svg#minimize-icon"></use>
@@ -1438,7 +1460,10 @@
                 </button>
             </div>
         </header>
-        <section class="modal-card-body vc-feeds"><a href="/services/thunder_gateway" target="_blank" rel="noopener noreferrer">在新标签页打开 ↗</a><iframe title="迅雷网关"></iframe></section>
+        <section class="modal-card-body">
+            <p class="service-notice" role="status" hidden></p>
+            <iframe title="迅雷网关" hidden></iframe>
+        </section>
     </div>
 </div>
 
@@ -1465,12 +1490,16 @@
 </div>
 
 <!-- Emby搜索模态框 -->
-<div class="modal" id="embyModal">
+<div class="modal" id="embyModal" data-service="emby">
     <div class="modal-background"></div>
     <div class="modal-card">
         <header class="modal-card-head">
             <p class="modal-card-title">Emby</p>
             <div class="modal-card-controls">
+                <a class="modal-control-button service-external" target="_blank" rel="noopener noreferrer"
+                   title="在新标签页打开" aria-label="在新标签页打开Emby" hidden>
+                    <svg aria-hidden="true"><use href="../static/sprite.svg#external-link-icon"></use></svg>
+                </a>
                 <button class="modal-control-button minimize" data-action="minimize-modal" data-modal-id="embyModal" aria-label="最小化窗口">
                     <svg aria-label="最小化">
                         <use href="../static/sprite.svg#minimize-icon"></use>

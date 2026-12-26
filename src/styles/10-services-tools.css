@@ -502,11 +502,33 @@
     opacity: 1;
     transform: scale(1);
 }
-#thunderModal .modal-card-body {
+#thunderModal .modal-card-body,
+#jackettModal .modal-card-body,
+#gatewayModal .modal-card-body {
     padding: 0 !important;
 }
-#jackettModal .modal-card-body {
-    padding: 0 !important;
+.modal[data-service] .service-external[hidden],
+.modal[data-service] iframe[hidden] {
+    display: none;
+}
+.modal[data-service] iframe:not([hidden]) {
+    display: block;
+    border: 0;
+}
+.service-notice {
+    padding: var(--vc-space-4);
+    color: var(--vc-color-text-muted);
+}
+.modal-control-button.service-external svg {
+    width: 60%;
+    height: 60%;
+}
+.modal-control-button.service-external:is(:hover, :focus-visible) {
+    background: var(--vc-modal-control-hover-bg);
+    color: var(--vc-modal-control-hover-icon);
+}
+.modal-control-button.service-external:active {
+    background: var(--vc-modal-control-active-bg);
 }
 #thumbnailModal .modal-card-body {
     padding: 0 !important;

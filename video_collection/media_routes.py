@@ -206,6 +206,10 @@ class MediaRouteHandlers:
         if not service_url:
             return None
 
+        # Emby opens its configured web root, never a caller-supplied path or token.
+        if service_name == 'emby':
+            return service_url + '/'
+
         path = request.args.get('path', '').strip()
         if path and not path.startswith('/'):
             path = f'/{path}'

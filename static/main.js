@@ -607,10 +607,10 @@ let dynamicDelegatesInitialized = false;
 function openStaticModalById(modalId) {
     const modalOpeners = {
         duplicateModal: openDuplicateModal,
-        jackettModal: openJackettModal,
+        jackettModal: () => openServiceModal('jackettModal'),
         wtlModal: openWtlModal,
-        thunderModal: openThunderModal,
-        gatewayModal: VCFeeds.gateway,
+        thunderModal: () => openServiceModal('thunderModal'),
+        gatewayModal: () => openServiceModal('gatewayModal'),
         historyModal: VCFeeds.history,
         embyModal: openEmbyModal,
         thumbnailModal: openThumbnailModal,
@@ -780,17 +780,6 @@ function initDynamicEventDelegates() {
         });
     }
 }
-
-let serviceConfig = {};
-
-// 页面加载时获取所有服务配置
-callApi(event_map.get_services_config)
-    .then(result => {
-        if (result.success) {
-            serviceConfig = result.data;
-        }
-    });
-
 
 // 窗口拖拽相关代码
 let zIndexCounter = 1000;
@@ -1132,11 +1121,7 @@ async function copyToClipboard(text, button) {
     // 复制按钮保持结果状态，直到列表刷新。
 }
 function openEmbyModal() {
-    if (ModalManager.minimizedModals.has('embyModal')) {
-        ModalManager.restoreModal('embyModal');
-    } else {
-        ModalManager.open('embyModal');
-    }
+    openServiceModal('embyModal');
 }
 
 function closeEmbyModal() {
@@ -1671,28 +1656,67 @@ function formatRuntime(ticks) {
         `${hours}时${remainingMinutes}分` : 
         `${remainingMinutes}分钟`;
 }
-function openJackettModal() {
-    if (ModalManager.minimizedModals.has('jackettModal')) {
-        ModalManager.restoreModal('jackettModal');
-    } else {
-        ModalManager.open('jackettModal');
-        const route = serviceConfig.service_routes?.jackett || '/services/jackett';
-        document.querySelector('#jackettModal iframe').src = `${route}?path=${encodeURIComponent('/UI/Dashboard#search')}`;
+let serviceConfig = null;
+let serviceConfigSequence = 0;
+
+function syncServiceModal(modal, reload = false) {
+    const key = modal.dataset.service;
+    const link = modal.querySelector('.service-external');
+    const route = serviceConfig?.service_routes?.[key];
+    const enabled = Boolean(route && serviceConfig.services?.[key]);
+    const url = key === 'jackett' ? route + '?path=' + encodeURIComponent('/UI/Dashboard#search') : route;
+    link.hidden = !enabled;
+    if (enabled) link.setAttribute('href', url);
+    else link.removeAttribute('href');
+
+    // Emby has its own search interface. Only the embedded services need a frame.
+    const frame = modal.querySelector('iframe');
+    if (!frame) return;
+    const notice = modal.querySelector('.service-notice');
+    frame.hidden = !enabled;
+    notice.hidden = enabled;
+    if (!enabled) {
+        frame.removeAttribute('src');
+        notice.textContent = !serviceConfig ? '正在读取服务配置…'
+            : !route ? '服务配置读取失败，请重新打开窗口。'
+            : '请先在设置 → 服务连接中配置并启用' + frame.title + '。';
+        return;
     }
+    if (reload || frame.getAttribute('src') !== url) frame.src = url;
+}
+
+// Keep the new-tab link and iframe on the same local route, including after settings changes.
+async function refreshServiceConfig(changedService) {
+    const sequence = ++serviceConfigSequence;
+    const result = await callApi(event_map.get_services_config);
+    if (sequence !== serviceConfigSequence) return;
+    serviceConfig = result.success ? result.data : {};
+    for (const modal of document.querySelectorAll('.modal[data-service]')) {
+        if (ModalManager.activeModals.has(modal.id) || modal.hasAttribute('data-opening')) {
+            syncServiceModal(modal, changedService === modal.dataset.service);
+        }
+    }
+    if (!result.success && changedService) throw new Error('设置已保存，服务配置读取失败，请刷新页面。');
+}
+
+refreshServiceConfig();
+
+function openServiceModal(modalId) {
+    const modal = document.getElementById(modalId);
+    const restoring = ModalManager.minimizedModals.has(modalId);
+    if (serviceConfig && !serviceConfig.services) {
+        serviceConfig = null;
+        refreshServiceConfig();
+    }
+    syncServiceModal(modal, !restoring);
+    if (restoring) return ModalManager.restoreModal(modalId);
+    modal.setAttribute('data-opening', '');
+    ModalManager.open(modalId);
+    requestAnimationFrame(() => modal.removeAttribute('data-opening'));
 }
 
 function closeJackettModal() {
     ModalManager.close('jackettModal');
-}
-
-function openThunderModal() {
-    if (ModalManager.minimizedModals.has('thunderModal')) {
-        ModalManager.restoreModal('thunderModal');
-    } else {
-        ModalManager.open('thunderModal');
-        const route = serviceConfig.service_routes?.thunder || '/services/thunder';
-        document.querySelector('#thunderModal iframe').src = route;
-    }
 }
 
 function closeThunderModal() {
@@ -3304,7 +3328,13 @@ const VCFeeds = (() => {
         return result;
     }
     function button(label, action, status, style='', onFinish=null) {
-        const btn = createActionButton({ className:'button is-small '+style, text:label });
+        const icon = { 'save-btn':'save-btn-icon', 'add-btn':'add-btn-icon' }[style];
+        const children = icon ? [
+            el('span','icon',createSpriteSvg(icon)),
+            el('span','vc-action-label',label)
+        ] : [];
+        const btn = createActionButton({ className:'button is-small '+style, text:label, children });
+        if (icon) btn.classList.add('vc-feed-action');
         btn.addEventListener('click', async () => {
             btn.disabled = true;
             try { await action(); }
@@ -3330,7 +3360,7 @@ const VCFeeds = (() => {
     async function connections(root) {
         const {services:entries} = await request('get_service_settings');
         const list = grid(['服务','服务地址与账号','配置来源','状态','操作'],'vc-services');
-        root.replaceChildren(note('按服务保存，未接管的配置继续沿用环境变量。'),list.table);
+        root.replaceChildren(list.table);
         for (const config of entries) {
             const row = el('tr','');
             list.body.append(row);
@@ -3362,7 +3392,7 @@ const VCFeeds = (() => {
                     });
                     await request('save_service_settings',data);
                     password.value = '';
-                    serviceConfig = (await request('get_services_config')).data;
+                    await refreshServiceConfig(name);
                     const latest = await request('get_service_settings');
                     show(latest.services.find(s=>s.name===name),false,'已保存');
                 }
@@ -3590,18 +3620,6 @@ const VCFeeds = (() => {
             if (ModalManager.minimizedModals.has('historyModal')) return ModalManager.restoreModal('historyModal');
             ModalManager.open('historyModal');
             render('vc-history',renderHistory);
-        },
-        gateway() {
-            if (ModalManager.minimizedModals.has('gatewayModal')) return ModalManager.restoreModal('gatewayModal');
-            ModalManager.open('gatewayModal');
-            const panel = byId('gatewayModal').querySelector('section');
-            const frame = panel.querySelector('iframe');
-            panel.querySelector('.vc-muted')?.remove();
-            const enabled = serviceConfig.services?.thunder_gateway;
-            if (enabled === false) panel.prepend(note('请先在设置 → 服务连接中配置并启用迅雷网关。'));
-            frame.hidden = enabled === false;
-            panel.querySelector('a').hidden = frame.hidden;
-            frame.src = frame.hidden ? 'about:blank' : '/services/thunder_gateway';
         }
     };
 })();

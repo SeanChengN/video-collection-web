@@ -246,6 +246,7 @@ class ApiIntegrationHandlersMixin:
                         'thunder_gateway': bool(self.dependencies.get_service_url('thunder_gateway'))
                     },
                     'service_routes': {
+                        'emby': '/services/emby',
                         'jackett': '/services/jackett',
                         'thunder': '/services/thunder',
                         'thunder_gateway': '/services/thunder_gateway'

@@ -19,6 +19,24 @@
 .vc-grid a:hover {text-decoration:underline}
 .vc-grid tr:has(input[data-id]:checked) td {background:var(--vc-color-primary-soft)}
 .vc-feeds .button:disabled {opacity:.55; cursor:not-allowed}
+/* The label reserves the icon's space, so centering works even on wide mobile buttons. */
+.vc-feed-action .vc-action-label {padding-inline-start:1.45em}
+.vc-feeds .vc-feed-action .icon:first-child {
+    position:absolute;
+    width:1em;
+    margin:0;
+    left:calc(50% - 2.72em);
+    translate:-50% 0;
+    transition:left .3s ease-in-out;
+}
+.vc-feeds .vc-feed-action:enabled:hover .icon {left:50%}
+.vc-feeds .vc-feed-action:enabled:hover .vc-action-label {transform:translateX(200%)}
+.vc-feeds .vc-feed-action:enabled:hover .icon svg {transform:rotate(20deg) scale(1.4)}
+.vc-feeds .vc-feed-action.add-btn:enabled:hover .icon svg {transform:rotate(90deg) scale(1.4)}
+.vc-feeds .vc-feed-action:disabled:is(:hover,:active) :is(span,svg) {
+    animation:none;
+    transform:none;
+}
 .vc-feeds .vc-pager {padding-block:var(--vc-space-4)}
 #historyModal .sticky-search {background:var(--vc-color-surface); z-index:3; padding-block:var(--vc-space-3)}
 #historyModal .has-addons .control.is-expanded {flex:1 1 0; min-width:0}
@@ -38,10 +56,7 @@
     .vc-posts th:last-child {width:6rem}
 }
 #historyModal .modal-card, #gatewayModal .modal-card {width:min(96vw,1080px); height:86vh; max-width:96vw}
-#gatewayModal iframe {display:block; width:100%; height:calc(100% - 2rem); border:0}
 .function-tools .vc-feed-tool {--btn-color:var(--vc-color-primary)}
-/* Keep outline icons unfilled when toolbar hover and active styles change the color. */
-.function-tools .tool-btn.vc-feed-tool svg {fill:none}
 .function-tools [data-toolbar-modal="historyModal"] {--btn-color:var(--vc-tool-duplicate, #d97706)}
 @media(max-width:768px){
     body .function-tools .buttons {grid-template-columns:repeat(4,minmax(0,1fr))}

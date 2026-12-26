@@ -1,9 +1,5 @@
 function openEmbyModal() {
-    if (ModalManager.minimizedModals.has('embyModal')) {
-        ModalManager.restoreModal('embyModal');
-    } else {
-        ModalManager.open('embyModal');
-    }
+    openServiceModal('embyModal');
 }
 
 function closeEmbyModal() {

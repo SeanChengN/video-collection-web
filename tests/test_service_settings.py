@@ -159,9 +159,24 @@ def test_config_returns_only_availability_and_routes(store):
                                         enabled=True, revision=0))
     config = handlers.get_services_config_handler({})['data']
     assert config['services']['emby'] is True
+    assert config['service_routes']['emby'] == '/services/emby'
+    assert 'old.example' not in repr(config) and 'old-secret' not in repr(config)
     assert config['services']['thunder_gateway'] is True
     assert config['service_routes']['thunder_gateway'] == '/services/thunder_gateway'
     assert 'gateway.example' not in repr(config)
+
+
+def test_emby_external_link_uses_only_enabled_server_root(store, monkeypatch):
+    import app
+    monkeypatch.setenv('APP_ACCESS_TOKEN', '')
+    monkeypatch.setenv('EMBY_SERVER_URL', 'https://old.example/media/')
+    client = app.app.test_client()
+    response = client.get('/services/emby?path=/unexpected&token=ignored')
+    assert response.status_code == 302
+    assert response.headers['Location'] == 'https://old.example/media/'
+    store['emby'].update(overridden=True, enabled=False, url='https://old.example/media/',
+                         username='user', password_cipher=None)
+    assert client.get('/services/emby').status_code == 404
 
 
 def test_schema_restart_and_env_server_change(store, monkeypatch):

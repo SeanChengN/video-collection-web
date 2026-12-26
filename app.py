@@ -322,7 +322,7 @@ def delete_uploaded_image(filename):
     )
 
 def get_service_url(service_name):
-    if service_name not in ('jackett', 'thunder', 'thunder_gateway'):
+    if service_name not in ('emby', 'jackett', 'thunder', 'thunder_gateway'):
         return ''
     return service_settings.get_service_url(service_name)
 

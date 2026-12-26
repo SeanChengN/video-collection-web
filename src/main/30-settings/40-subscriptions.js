@@ -35,7 +35,13 @@ const VCFeeds = (() => {
         return result;
     }
     function button(label, action, status, style='', onFinish=null) {
-        const btn = createActionButton({ className:'button is-small '+style, text:label });
+        const icon = { 'save-btn':'save-btn-icon', 'add-btn':'add-btn-icon' }[style];
+        const children = icon ? [
+            el('span','icon',createSpriteSvg(icon)),
+            el('span','vc-action-label',label)
+        ] : [];
+        const btn = createActionButton({ className:'button is-small '+style, text:label, children });
+        if (icon) btn.classList.add('vc-feed-action');
         btn.addEventListener('click', async () => {
             btn.disabled = true;
             try { await action(); }
@@ -61,7 +67,7 @@ const VCFeeds = (() => {
     async function connections(root) {
         const {services:entries} = await request('get_service_settings');
         const list = grid(['服务','服务地址与账号','配置来源','状态','操作'],'vc-services');
-        root.replaceChildren(note('按服务保存，未接管的配置继续沿用环境变量。'),list.table);
+        root.replaceChildren(list.table);
         for (const config of entries) {
             const row = el('tr','');
             list.body.append(row);
@@ -93,7 +99,7 @@ const VCFeeds = (() => {
                     });
                     await request('save_service_settings',data);
                     password.value = '';
-                    serviceConfig = (await request('get_services_config')).data;
+                    await refreshServiceConfig(name);
                     const latest = await request('get_service_settings');
                     show(latest.services.find(s=>s.name===name),false,'已保存');
                 }
@@ -321,18 +327,6 @@ const VCFeeds = (() => {
             if (ModalManager.minimizedModals.has('historyModal')) return ModalManager.restoreModal('historyModal');
             ModalManager.open('historyModal');
             render('vc-history',renderHistory);
-        },
-        gateway() {
-            if (ModalManager.minimizedModals.has('gatewayModal')) return ModalManager.restoreModal('gatewayModal');
-            ModalManager.open('gatewayModal');
-            const panel = byId('gatewayModal').querySelector('section');
-            const frame = panel.querySelector('iframe');
-            panel.querySelector('.vc-muted')?.remove();
-            const enabled = serviceConfig.services?.thunder_gateway;
-            if (enabled === false) panel.prepend(note('请先在设置 → 服务连接中配置并启用迅雷网关。'));
-            frame.hidden = enabled === false;
-            panel.querySelector('a').hidden = frame.hidden;
-            frame.src = frame.hidden ? 'about:blank' : '/services/thunder_gateway';
         }
     };
 })();
