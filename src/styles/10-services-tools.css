@@ -519,10 +519,6 @@
     padding: var(--vc-space-4);
     color: var(--vc-color-text-muted);
 }
-.modal-control-button.service-external svg {
-    width: 62.5%;
-    height: 62.5%;
-}
 .modal-control-button.service-external:is(:hover, :focus-visible) {
     background: var(--vc-modal-control-hover-bg);
     color: var(--vc-modal-control-hover-icon);
