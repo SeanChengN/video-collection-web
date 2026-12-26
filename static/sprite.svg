@@ -72,14 +72,13 @@
         <path d="M15 10H20L16 17H22L11 31L14 19H10Z"/>
     </symbol>
 
-    <symbol id="rss-history-icon" viewBox="-3 -3 38 38">
+    <symbol id="rss-history-icon" viewBox="-5 -5 42 42">
         <circle cx="6" cy="26" r="3.5"/>
         <path d="M3 3A26 26 0 0 1 29 29H23A20 20 0 0 0 3 9ZM3 13A16 16 0 0 1 19 29H13A10 10 0 0 0 3 19Z"/>
     </symbol>
 
-    <symbol id="external-link-icon" viewBox="0 0 20 20">
-        <path d="M11 0H19Q20 0 20 1V9H16V6.83L10 12.83L7.17 10L13.17 4H11Z"/>
-        <path d="M3 2H8V6H4V16H14V12H18V17Q18 20 15 20H3Q0 20 0 17V5Q0 2 3 2Z"/>
+    <symbol id="external-link-icon" viewBox="0 0 24 24">
+        <path d="M4 20L20 4M6 4H20V18" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
 
     <symbol id="minimize-icon" viewBox="0 0 600.16 600">
