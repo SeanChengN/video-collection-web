@@ -1,22 +1,35 @@
 # Version control
 .github/
 .agents/
+.codex/
 .codegraph/
+**/.agents/
+**/.codex/
+**/.codegraph/
 .recycle-bin/
 **/.recycle-bin/
-**/*.key
 .git
 .gitignore
 .gitattributes
 
 # Local environment and secrets
 .env*
+**/.env*
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+keys/
+service_keys/
 
 # Docker metadata and local orchestration
 Dockerfile
 dockerfile
 .dockerignore
 docker-compose*.yml
+docker-compose*.yaml
+compose.override.yml
+compose.override.yaml
 
 # Python cache and local environments
 __pycache__/
@@ -40,6 +53,7 @@ static/non-critical.css
 
 # Dev-only project files
 AGENTS.md
+**/AGENTS.md
 requirements-dev.txt
 tests/
 scripts/
@@ -49,6 +63,9 @@ src/styles/
 # Runtime data and local media
 db_data/
 backups/
+**/*.full.tar.gz
+**/*.sql.gz
+*.sql
 images/
 videos/
 movies/
