@@ -22,14 +22,17 @@ def _loose(code):
 
 def _catalog(cur):
     exact, similar = defaultdict(set), defaultdict(set)
-    cur.execute('SELECT title FROM movies')
-    for title, in cur:
+    recommended_codes = set()
+    cur.execute('SELECT title, recommended FROM movies')
+    for title, recommended in cur:
         codes = extract_codes(title)
         for code in codes:
             if len(codes) == 1:
                 exact[code].add(title)
+                if recommended == 1:
+                    recommended_codes.add(code)
             similar[_loose(code)].add(title)
-    return exact, similar
+    return exact, similar, recommended_codes
 
 
 def _posts(cur, data, start, size):
@@ -39,7 +42,7 @@ def _posts(cur, data, start, size):
     query = folded(query.strip())
     sid = data.get('source_id')
     collection, status = data.get('collection'), data.get('processed')
-    if (collection and collection not in ('collected', 'unmatched', 'ambiguous')
+    if (collection and collection not in ('collected', 'recommended', 'unmatched', 'ambiguous')
             or status and status not in ('yes', 'no') or 'version_id' in data):
         raise ValueError('筛选条件无效')
     sql = """SELECT p.id,p.title,p.url,p.published_at,s.name,p.processed,
@@ -52,7 +55,7 @@ def _posts(cur, data, start, size):
     if status:
         sql += ' AND p.processed=%s'
         params.append(status == 'yes')
-    exact, similar = _catalog(cur)
+    exact, similar, recommended_codes = _catalog(cur)
     cur.execute(sql+' ORDER BY p.published_at DESC,p.id DESC', tuple(params))
     posts, total = [], 0
     for pid, title, url, dt, source, processed, codes in cur:
@@ -63,7 +66,11 @@ def _posts(cur, data, start, size):
         state = ('ambiguous' if not codes or ',' in codes else
                  'collected' if matches and len(matches) == 1 else
                  'ambiguous' if candidates else 'unmatched')
-        if collection and state != collection:
+        # Resolve ambiguity against the full catalog before checking recommendations.
+        if collection == 'recommended':
+            if state != 'collected' or codes not in recommended_codes:
+                continue
+        elif collection and state != collection:
             continue
         if start <= total < start + size:
             posts.append(dict(id=pid, title=title, url=url, source_name=source,

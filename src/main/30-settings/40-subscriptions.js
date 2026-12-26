@@ -9,7 +9,7 @@ const VCFeeds = (() => {
     const note = text => el('p', 'vc-muted', text);
     const stamp = time => time ? new Date(time).toLocaleString('zh-CN', { hour12:false }) : '时间未知';
     const services = { emby:'Emby', jackett:'Jackett', thunder:'迅雷下载端', thunder_gateway:'迅雷网关' };
-    const states = { collected:'已收藏', unmatched:'未匹配', ambiguous:'待确认' };
+    const states = { collected:'已收藏', recommended:'推荐', unmatched:'未匹配', ambiguous:'待确认' };
     const input = (placeholder, value='', type='text') => createEl('input', {
         className:'input is-small', props:{ type, value, placeholder }, attrs:{'aria-label':placeholder}
     });

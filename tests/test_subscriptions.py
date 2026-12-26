@@ -65,9 +65,9 @@ def test_old_dump_must_be_upgraded_separately():
 
 
 class Results:
-    def __init__(self):
+    def __init__(self, recommended=1, extra_movies=()):
         self.rows = iter([
-            [('ABP-001 高清版',),('ABP-2',),('ABP-00101',)],
+            [('ABP-001 高清版', recommended), ('ABP-2', 1), ('ABP-00101', 0), *extra_movies],
             [(i, (code or '')+' '+word, 'https://example.org/'+str(i), None, 'demo', i == 1, code)
              for i, (code, word) in enumerate([('ABP-001','ltx'), ('ABP-001','LTX'),
                  ('ABP-001','V2'), ('ABP-0010','LTX'), ('ABP-002','LTX'),
@@ -93,6 +93,34 @@ def test_exact_collection_and_independent_posts():
     assert result['posts'][-1]['code'] == 'ABP-001、ABP-002'
     page = history._posts(Results(), {'query':'ltx', 'collection':'collected'}, 1, 1)
     assert page['total'] == 2 and page['posts'][0]['id'] == 2
+
+
+def test_recommended_filters_before_paging_and_preserves_post_state():
+    filters = {'query': 'ＬＴＸ', 'collection': 'recommended'}
+    movies = [('ABP-0010', 0)]
+    first = history._posts(Results(extra_movies=movies), filters, 0, 1)
+    second = history._posts(Results(extra_movies=movies), filters, 1, 1)
+    assert first['total'] == second['total'] == 2
+    assert [(p['id'], p['collection'], p['processed']) for p in first['posts'] + second['posts']] == [
+        (1, 'collected', True), (2, 'collected', False)]
+    assert history._posts(Results(extra_movies=movies), filters, 2, 1)['posts'] == []
+
+
+@pytest.mark.parametrize('flag', [0, None])
+def test_unrecommended_movies_remain_collected(flag):
+    filters = {'query': 'ltx', 'collection': 'recommended'}
+    assert history._posts(Results(flag), filters, 0, 20)['total'] == 0
+    filters['collection'] = 'collected'
+    assert history._posts(Results(flag), filters, 0, 20)['total'] == 2
+
+
+def test_recommended_cannot_disambiguate_duplicate_codes():
+    movies = [('ＡＢＰ－００１ 另一条记录', 0)]
+    filters = {'query': 'LTX', 'collection': 'recommended'}
+    assert history._posts(Results(extra_movies=movies), filters, 0, 20)['total'] == 0
+    filters['collection'] = 'ambiguous'
+    result = history._posts(Results(extra_movies=movies), filters, 0, 20)
+    assert [p['id'] for p in result['posts']] == [1, 2, 5, 6, 7]
 
 
 @pytest.mark.parametrize('ids', [[], [False], [0], ['1'], [1]*501, [{'version_id':1,'code':'ABP-001'}]])
