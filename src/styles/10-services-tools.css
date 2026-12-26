@@ -520,11 +520,12 @@
     color: var(--vc-color-text-muted);
 }
 .modal-control-button.service-external:is(:hover, :focus-visible) {
-    background: var(--vc-modal-control-hover-bg);
-    color: var(--vc-modal-control-hover-icon);
+    background: var(--vc-color-primary);
+    color: var(--vc-color-on-action);
 }
 .modal-control-button.service-external:active {
-    background: var(--vc-modal-control-active-bg);
+    background: var(--vc-color-primary-hover);
+    color: var(--vc-color-on-action);
 }
 #thumbnailModal .modal-card-body {
     padding: 0 !important;

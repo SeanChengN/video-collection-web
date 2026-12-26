@@ -2068,11 +2068,12 @@ html[data-theme="light"] .theme-switch-cloud,
     color: var(--vc-color-text-muted);
 }
 .modal-control-button.service-external:is(:hover, :focus-visible) {
-    background: var(--vc-modal-control-hover-bg);
-    color: var(--vc-modal-control-hover-icon);
+    background: var(--vc-color-primary);
+    color: var(--vc-color-on-action);
 }
 .modal-control-button.service-external:active {
-    background: var(--vc-modal-control-active-bg);
+    background: var(--vc-color-primary-hover);
+    color: var(--vc-color-on-action);
 }
 #thumbnailModal .modal-card-body {
     padding: 0 !important;
@@ -6365,7 +6366,7 @@ button.movie-card-cover {
     transform:none;
 }
 .vc-feeds .vc-pager {padding-block:var(--vc-space-4)}
-#historyModal .sticky-search {background:var(--vc-color-surface); z-index:3; padding-block:var(--vc-space-3)}
+#historyModal .sticky-search {z-index:3; padding-block:var(--vc-space-3)}
 #historyModal .has-addons .control.is-expanded {flex:1 1 0; min-width:0}
 #historyModal .has-addons .control:last-child {flex:none}
 #historyModal .sticky-search .vc-line:last-of-type {margin-bottom:0}

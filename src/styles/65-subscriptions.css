@@ -38,7 +38,7 @@
     transform:none;
 }
 .vc-feeds .vc-pager {padding-block:var(--vc-space-4)}
-#historyModal .sticky-search {background:var(--vc-color-surface); z-index:3; padding-block:var(--vc-space-3)}
+#historyModal .sticky-search {z-index:3; padding-block:var(--vc-space-3)}
 #historyModal .has-addons .control.is-expanded {flex:1 1 0; min-width:0}
 #historyModal .has-addons .control:last-child {flex:none}
 #historyModal .sticky-search .vc-line:last-of-type {margin-bottom:0}
