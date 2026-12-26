@@ -2068,8 +2068,8 @@ html[data-theme="light"] .theme-switch-cloud,
     color: var(--vc-color-text-muted);
 }
 .modal-control-button.service-external svg {
-    width: 60%;
-    height: 60%;
+    width: 62.5%;
+    height: 62.5%;
 }
 .modal-control-button.service-external:is(:hover, :focus-visible) {
     background: var(--vc-modal-control-hover-bg);
