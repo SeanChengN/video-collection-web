@@ -16,7 +16,10 @@
     color:var(--vc-color-text);
     font-size:.86rem;
 }
-.vc-post-preview.has-picture {width:6rem; min-height:4rem}
+.vc-post-preview {color:var(--vc-color-text-muted); text-align:center}
+.vc-post-preview.has-picture {width:6rem; min-height:4rem; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--vc-space-1)}
+.vc-post-preview > .vc-muted {width:100%}
+.vc-post-preview .button.is-small {padding-inline:var(--vc-space-1)}
 .vc-post-preview .movie-card-cover {position:relative; aspect-ratio:3/2; border-radius:var(--vc-radius-sm)}
 .vc-post-preview .movie-card-cover span {
     position:absolute; inset:auto .2rem .2rem auto;
@@ -62,18 +65,24 @@
 #historyModal .sticky-search .vc-line:last-of-type {margin-bottom:0}
 #historyModal .scroll-content {padding-bottom:var(--vc-space-4)}
 @media(min-width:769px){
-    .settings-modal:has(:is([data-tab="connections"],[data-tab="feeds"]).is-active) .modal-card {width:min(96vw,1040px)}
     .vc-services th:nth-child(2) {width:39%}
     .vc-services th:last-child, .vc-sources th:last-child {width:20%}
     .vc-sources th:nth-child(2) {width:24%}
     .vc-sources th:nth-child(5) {width:17%}
     .vc-sources th:nth-child(3) {width:11%}
     .vc-sources th:nth-child(4) {width:17%}
-    .vc-posts th:first-child {width:4rem}
-    .vc-posts th:nth-child(3) {width:7rem}
-    .vc-posts th:nth-child(4) {width:30%}
-    .vc-posts th:nth-child(6) {width:15%}
-    .vc-posts th:last-child {width:6rem}
+    .vc-posts th:first-child {width:6%}
+    .vc-posts th:is(:nth-child(3),:nth-child(4)) {width:11%}
+    .vc-posts th:nth-child(5) {width:20%}
+    .vc-posts th:nth-child(7) {width:14%}
+    .vc-posts th:last-child {width:9%}
+}
+@media(min-width:769px) and (max-width:1080px){
+    .vc-posts.table :is(th,td) {padding-inline:var(--vc-space-1); font-size:.82rem}
+    .vc-posts th:nth-child(5) {width:17%}
+    .vc-posts th:nth-child(7) {width:13%}
+    .vc-posts th:last-child {width:10%}
+    .vc-post-preview .button.is-small {font-size:.72rem; padding-inline:var(--vc-space-1)}
 }
 #historyModal .modal-card, #gatewayModal .modal-card {width:min(96vw,1080px); height:86vh; max-width:96vw}
 .function-tools .vc-feed-tool {--btn-color:var(--vc-color-primary)}
@@ -86,7 +95,7 @@
     .vc-feeds .vc-grid td {display:grid; grid-template-columns:6.5em minmax(0,1fr); font-size:.95rem; gap:var(--vc-space-2)}
     .vc-feeds .vc-grid td::before {color:var(--vc-color-text-muted); font-weight:500}
     .vc-feeds .vc-posts td:has(.vc-post-preview:not(.has-picture)) {display:none}
-    .vc-feeds .vc-posts td:nth-child(4) {grid-template-columns:minmax(0,1fr); font-size:1rem}
+    .vc-feeds .vc-posts td:nth-child(5) {grid-template-columns:minmax(0,1fr); font-size:1rem}
     .vc-feeds .vc-line .select {flex:1 1 auto; height:auto}
     .vc-feeds .vc-line select {width:100%}
     #historyModal .scroll-content {padding-inline:var(--vc-space-2)}

@@ -10,17 +10,55 @@ const FeedPictures = (() => {
             load(job).then(job.done).finally(() => { active--; pump(); });
         }
     }
-    async function load({image, url, current}) {
+    async function directImage(response, signal) {
+        const {direct} = await response.json();
+        const target = new URL(direct);
+        if (target.protocol !== 'https:' || target.port || target.username || target.password ||
+            target.origin === location.origin) return null;
+        const result = await fetch(target, {
+            mode:'cors', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal
+        });
+        const type = result.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+        const limit = 8 * 1024 * 1024;
+        if (!result.ok || !['image/jpeg','image/png','image/webp','image/gif'].includes(type) ||
+            Number(result.headers.get('Content-Length')) > limit) {
+            await result.body?.cancel();
+            return null;
+        }
+        const reader = result.body.getReader();
+        const chunks = [];
+        let size = 0;
+        for (;;) {
+            const {done,value} = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > limit) {
+                await reader.cancel();
+                return null;
+            }
+            chunks.push(value);
+        }
+        return new Blob(chunks,{type});
+    }
+    async function load({image, url, current, cancel}) {
         try {
             for (let attempt = 0; attempt < 4 && current(); attempt++) {
-                const response = await fetch(url, {signal: AbortSignal.timeout(15000)});
+                const timeout = AbortSignal.timeout(15000);
+                const signal = cancel ? AbortSignal.any([cancel,timeout]) : timeout;
+                const response = await fetch(url, {signal,redirect:'error'});
                 if (response.status === 503) {
+                    if (attempt === 3) return '繁忙';
                     await new Promise(resolve => setTimeout(resolve, 1000));
                     continue;
                 }
-                if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) break;
-                const blob = await response.blob();
                 if (!current()) break;
+                let blob;
+                if (response.status === 502 && response.headers.get('Content-Type')?.startsWith('application/json')) {
+                    blob = await directImage(response,signal);
+                } else if (response.ok && response.headers.get('Content-Type')?.startsWith('image/')) {
+                    blob = await response.blob();
+                }
+                if (!blob || !current()) break;
                 const source = URL.createObjectURL(blob);
                 try {
                     image.src = source;
@@ -30,53 +68,65 @@ const FeedPictures = (() => {
                     URL.revokeObjectURL(source);
                 }
             }
-        } catch { /* A missing picture must not block the rest of the post. */ }
+        } catch { /* Keep a failed image isolated from the other gallery. */ }
         return false;
     }
-    function request(image, url, current, priority=false) {
+    function request(image, url, current, priority=false, cancel) {
         return new Promise(done => {
-            const job = {image,url,current,done};
+            const job = {image,url,current,done,cancel};
             if (priority) queue.unshift(job);
             else queue.push(job);
             pump();
         });
     }
-    function preview(post, observer) {
-        const count = post.image_count || 0;
-        const container = createEl('div', {className:'vc-post-preview'});
-        if (!count && !post.cover) return container;
+    function preview(post, observer, cancel, local=false) {
+        const container = createEl('div',{className:'vc-post-preview'});
+        const entries = local ? (post.collection_images || (post.cover ? [post.cover] : [])) :
+            Array.from({length:post.image_count || 0}, (_,i)=>({
+                path:'/feed-images/'+post.id+'/'+post.image_version+'/'+i+'/'
+            }));
+        if (!entries.length) {
+            container.textContent = '—';
+            return container;
+        }
         container.classList.add('has-picture');
-        const entries = Array.from({length:count}, (_,i)=>({
-            path:'/feed-images/'+post.id+'/'+post.image_version+'/'+i+'/'
-        }));
-        const image = createEl('img',{attrs:{alt:''}});
-        const current = () => container.isConnected;
-        const show = (label, open) => {
-            const badge = createEl('span',{text:label});
-            const button = createEl('button',{className:'movie-card-cover',attrs:{
-                type:'button','aria-label':'查看图片：'+post.title+' · '+label
-            }},[image,badge]);
-            button.onclick = open;
-            container.replaceChildren(button);
-        };
+        const group = local ? '收藏图片' : '原帖图片';
+        const title = group+' · '+(local ? post.matched_titles[0] : post.title);
+        const label = entries.length+' 张';
+        const current = () => !cancel.aborted && container.isConnected;
+        const open = index => openImageViewer(entries,title,index);
         container.loadPreview = async () => {
-            // Limit automatic retries for albums with many broken links.
-            for (let i=0; i<Math.min(count,3) && current(); i++) {
-                if (await request(image,entries[i].path+'thumb',current)) {
-                    show(count+' 张',()=>openImageViewer(entries,post.title,i));
-                    return;
+            container.replaceChildren(createEl('span',{className:'vc-muted',text:'加载中…'}));
+            let reason = '加载失败';
+            for (let i=0; i<Math.min(entries.length,3) && current(); i++) {
+                const image = createEl('img',{attrs:{alt:''}});
+                let ok;
+                if (local) {
+                    // Local files never wait for the two remote download slots.
+                    image.src = buildImageUrl(entries[i],'cover');
+                    cancel.addEventListener('abort',()=>image.removeAttribute('src'),{once:true});
+                    try { await image.decode(); ok = true; } catch { ok = false; }
+                } else {
+                    ok = await request(image,entries[i].path+'thumb',current,false,cancel);
                 }
+                if (!current()) return;
+                if (ok === '繁忙') { reason = '暂时繁忙'; break; }
+                if (ok !== true) continue;
+                const button = createEl('button',{className:'movie-card-cover',attrs:{
+                    type:'button','aria-label':'查看'+title+' · '+label
+                }},[image,createEl('span',{text:label})]);
+                button.onclick = ()=>open(i);
+                container.replaceChildren(button);
+                return;
             }
-            if (post.cover && current() && await request(image,buildImageUrl(post.cover,'cover'),current)) {
-                show('收藏库',()=>openImageViewer([post.cover],post.matched_titles[0]));
-                if (count <= 3) return;
-            }
-            if (!count) container.classList.remove('has-picture');
-            if (count && current()) {
-                const link = createEl('button',{className:'button is-small',attrs:{type:'button'},text:'查看 '+count+' 张'});
-                link.onclick = ()=>openImageViewer(entries,post.title);
-                container.append(link);
-            }
+            if (!current()) return;
+            const link = createEl('button',{className:'button is-small',attrs:{type:'button'},text:label});
+            link.onclick = ()=>open(0);
+            const retry = createEl('button',{className:'button is-small',attrs:{
+                type:'button','aria-label':'重试'+group
+            },text:'重试'});
+            retry.onclick = container.loadPreview;
+            container.replaceChildren(createEl('span',{className:'vc-muted',text:reason}),link,retry);
         };
         observer.observe(container);
         return container;
@@ -326,7 +376,7 @@ const VCFeeds = (() => {
         const state = select('收藏状态',[['','全部收藏状态'],...Object.entries(states)]);
         const processed = select('处理状态',[['','全部处理状态'],['no','待处理'],['yes','已处理']]);
         const status = note('');
-        const list = grid(['选择','番号','图片','原标题','来源','发布时间','收藏状态','处理状态'],'vc-posts');
+        const list = grid(['选择','番号','原帖图片','收藏图片','原标题','来源','发布时间','收藏状态','处理状态'],'vc-posts');
         const pager = el('div','vc-pager');
         const counter = el('div','vc-history-count');
         const all = check('选择本页',false);
@@ -346,6 +396,7 @@ const VCFeeds = (() => {
             done.disabled = undo.disabled = saving || !count;
             items.forEach(b=>{ b.disabled = saving; });
         }
+        let pageImages;
         const pictures = new IntersectionObserver(entries=>{
             for (const entry of entries) {
                 if (!entry.isIntersecting) continue;
@@ -361,7 +412,9 @@ const VCFeeds = (() => {
             if (/^https?:\/\//i.test(post.url)) link.href = post.url;
             const match = el('div',post.collection==='collected'?'vc-marked':'',states[post.collection]);
             if (post.matched_titles.length) match.append(note(post.matched_titles.join('、')));
-            list.fill(row,box,post.code||'未解析',FeedPictures.preview(post,pictures),
+            list.fill(row,box,post.code||'未解析',
+                FeedPictures.preview(post,pictures,pageImages.signal),
+                FeedPictures.preview(post,pictures,pageImages.signal,true),
                 link,post.source_name,stamp(post.published_at),match,
                 el('span',post.processed?'vc-marked':'vc-muted',post.processed?'已处理':'待处理'));
             return row;
@@ -371,6 +424,8 @@ const VCFeeds = (() => {
             if (refresh) filters = {query:q.value,source_id:Number(val(source))||undefined,
                 collection:val(state),processed:val(processed)};
             message(status,'正在核对收藏…');
+            pageImages?.abort();
+            pageImages = new AbortController();
             pictures.disconnect();
             list.body.replaceChildren();
             pager.replaceChildren();

@@ -50,13 +50,17 @@ def attach_pictures(cur, posts):
     if not titles:
         return
     marks = ','.join(['%s'] * len(titles))
-    cur.execute(f"""SELECT m.title, (SELECT filename FROM movie_images i WHERE i.movie_title=m.title
-                    ORDER BY i.sort_order,i.filename LIMIT 1)
-                    FROM movies m WHERE m.title IN ({marks})""", tuple(titles))
-    covers = dict(iter(cur))
+    cur.execute(f"""SELECT m.title, i.filename FROM movies m
+                    JOIN movie_images i ON i.movie_title=m.title
+                    WHERE m.title IN ({marks}) ORDER BY m.title,i.sort_order,i.filename""", tuple(titles))
+    albums = {}
+    for title, filename in cur:
+        albums.setdefault(title, []).append(filename)
     for post in posts:
         if post['collection'] == 'collected':
-            post['cover'] = covers.get(post['matched_titles'][0])
+            images = albums.get(post['matched_titles'][0], [])
+            post['collection_images'] = images
+            post['cover'] = images[0] if images else None
 
 
 def _public_address(host):
@@ -72,25 +76,45 @@ def _public_address(host):
     return str(next((ip for ip in addresses if ip.version == 4), addresses[0]))
 
 
+class _DirectAllowed(Exception):
+    """Only for an already validated public host that refused or timed out."""
+
+
 def _download(url):
-    parsed = urlsplit(url)
-    host = parsed.hostname.encode('idna').decode('ascii')
-    address = _public_address(host)
-    path = (parsed.path or '/') + ('?' + parsed.query if parsed.query else '')
-    pool = urllib3.HTTPSConnectionPool(address, port=443, server_hostname=host, assert_hostname=host,
-                                       cert_reqs='CERT_REQUIRED', timeout=urllib3.Timeout(total=8, connect=3, read=4))
-    start = monotonic()
-    with pool, pool.urlopen('GET', path, headers={'Host': host, 'Accept': 'image/*', 'Accept-Encoding': 'identity'},
-                            redirect=False, retries=False, preload_content=False) as response:
-        if (response.status != 200 or response.headers.get('Content-Encoding', 'identity') != 'identity'
-                or int(response.headers.get('Content-Length', 0)) > _SOURCE_BYTES):
-            raise ValueError('Invalid image response')
-        body = bytearray()
-        for chunk in response.stream(65536, decode_content=False):
-            if len(body) + len(chunk) > _SOURCE_BYTES or monotonic() - start > 10:
-                raise ValueError('Image exceeds limits')
-            body.extend(chunk)
-    return bytes(body)
+    deadline = monotonic() + 10
+    visited = set()
+    for _ in range(4):
+        if not url or url in visited or monotonic() >= deadline:
+            break
+        visited.add(url)
+        parsed = urlsplit(url)
+        host = parsed.hostname.encode('idna').decode('ascii')
+        address = _public_address(host)
+        path = (parsed.path or '/') + ('?' + parsed.query if parsed.query else '')
+        pool = urllib3.HTTPSConnectionPool(address, port=443, server_hostname=host, assert_hostname=host,
+                                           cert_reqs='CERT_REQUIRED', timeout=urllib3.Timeout(
+                                               total=max(.1, deadline-monotonic()), connect=3, read=4))
+        try:
+            with pool, pool.urlopen('GET', path, headers={'Host': host, 'Accept': 'image/*',
+                                    'Accept-Encoding': 'identity'}, redirect=False, retries=False,
+                                    preload_content=False) as response:
+                if response.status in (301, 302, 303, 307, 308):
+                    url = image_url(response.headers.get('Location'), url)
+                    continue
+                if response.status == 403:
+                    raise _DirectAllowed(url)
+                if (response.status != 200 or response.headers.get('Content-Encoding', 'identity') != 'identity'
+                        or int(response.headers.get('Content-Length', 0)) > _SOURCE_BYTES):
+                    raise ValueError('Invalid image response')
+                body = bytearray()
+                for chunk in response.stream(65536, decode_content=False):
+                    if len(body) + len(chunk) > _SOURCE_BYTES or monotonic() > deadline:
+                        raise ValueError('Image exceeds limits')
+                    body.extend(chunk)
+                return bytes(body)
+        except (urllib3.exceptions.ReadTimeoutError, urllib3.exceptions.ConnectTimeoutError, TimeoutError):
+            raise _DirectAllowed(url) from None
+    raise ValueError('Invalid image redirect or deadline exceeded')
 
 
 def _resize(body, size):
@@ -103,7 +127,10 @@ def _resize(body, size):
         return out.getvalue()
 
 
-def _result(body):
+def _result(body, direct=None):
+    if direct:
+        return Response(json.dumps({'direct': direct}), status=502, mimetype='application/json',
+                        headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
     if not body:
         return Response(status=404, headers={'Cache-Control': 'no-store'})
     return Response(body, mimetype='image/jpeg', headers={
@@ -115,28 +142,31 @@ def _serve(url, variant):
     key = (hashlib.sha256(url.encode()).digest(), variant)
     with _lock:
         if key in _cache:
-            expires, body = _cache.pop(key)
+            expires, body, direct = _cache.pop(key)
             if expires > monotonic():
-                _cache[key] = expires, body
-                return _result(body)
+                _cache[key] = expires, body, direct
+                return _result(body, direct)
             _cache_size -= len(body)
         # Do not tie up remaining application threads waiting for another download.
         if key in _pending or len(_pending) >= 2:
             return Response(status=503, headers={'Retry-After': '1', 'Cache-Control': 'no-store'})
         _pending.add(key)
+    direct = None
     try:
         try:
             body = _resize(_download(url), _DIMENSIONS[variant])
+        except _DirectAllowed as exc:
+            body, direct = b'', exc.args[0]
         except (ValueError, OSError, urllib3.exceptions.HTTPError, Image.DecompressionBombError,
                 SyntaxError, OverflowError):
             body = b''
         if variant == 'thumb' or not body:
             with _lock:
-                _cache[key] = monotonic() + (86400 if body else 60), body
+                _cache[key] = monotonic() + (86400 if body else 60), body, direct
                 _cache_size += len(body)
                 while _cache_size > _CACHE_BYTES or len(_cache) > 4096:
                     _cache_size -= len(_cache.popitem(last=False)[1][1])
-        return _result(body)
+        return _result(body, direct)
     finally:
         with _lock:
             _pending.discard(key)

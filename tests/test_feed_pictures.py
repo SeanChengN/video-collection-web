@@ -67,6 +67,57 @@ def test_download_pins_address_and_rejects_redirects_and_large_images(monkeypatc
         proxy._download('https://example.org/a')
 
 
+def test_redirect_revalidates_host_and_keeps_original_limits(monkeypatch):
+    pool = MagicMock()
+    responses = pool.return_value.urlopen.return_value
+    responses.__enter__.side_effect = [
+        MagicMock(status=302, headers={'Location': '/next'}),
+        MagicMock(status=307, headers={'Location': 'https://cdn.example.org/end'}),
+        MagicMock(status=200, headers={}, stream=MagicMock(return_value=[b'photo']))]
+    resolve = MagicMock(return_value='8.8.8.8')
+    monkeypatch.setattr(proxy, '_public_address', resolve)
+    monkeypatch.setattr(proxy.urllib3, 'HTTPSConnectionPool', pool)
+    assert proxy._download('https://example.org/start') == b'photo'
+    assert [call.args[0] for call in resolve.call_args_list] == [
+        'example.org', 'example.org', 'cdn.example.org']
+    assert pool.call_args.kwargs['assert_hostname'] == 'cdn.example.org'
+
+
+@pytest.mark.parametrize('location', ['http://example.org/b', 'https://127.0.0.1/b',
+                                      '/loop', 'https://user@example.org/b'])
+def test_unsafe_or_looping_redirect_never_allows_direct(monkeypatch, location):
+    pool = MagicMock()
+    response = pool.return_value.urlopen.return_value.__enter__.return_value
+    response.status, response.headers = 302, {'Location': location}
+    monkeypatch.setattr(proxy.urllib3, 'HTTPSConnectionPool', pool)
+    monkeypatch.setattr(proxy.socket, 'getaddrinfo', lambda host, *a, **k: [
+        (None, None, None, None, ('8.8.8.8' if host == 'example.org' else '127.0.0.1', 443))])
+    with pytest.raises(ValueError):
+        proxy._download('https://example.org/loop')
+    assert pool.call_count == 1
+
+
+@pytest.mark.parametrize('timeout', [False, True])
+def test_only_verified_host_can_offer_direct_on_timeout_or_denial(monkeypatch, timeout):
+    monkeypatch.setattr(proxy, '_cache', OrderedDict())
+    monkeypatch.setattr(proxy, '_cache_size', 0)
+    pool = MagicMock()
+    call = pool.return_value.urlopen
+    if timeout:
+        call.side_effect = TimeoutError()
+    else:
+        call.return_value.__enter__.return_value.status = 403
+    monkeypatch.setattr(proxy.urllib3, 'HTTPSConnectionPool', pool)
+    monkeypatch.setattr(proxy, '_public_address', lambda host: '8.8.8.8')
+    for _ in range(2):
+        result = proxy._serve('https://example.org/photo', 'thumb')
+        assert result.status_code == 502 and result.get_json() == {'direct': 'https://example.org/photo'}
+        assert result.cache_control.no_store
+    assert call.call_count == 1
+    monkeypatch.setattr(proxy, '_public_address', MagicMock(side_effect=ValueError()))
+    assert proxy._serve('https://blocked.example.org/p', 'thumb').status_code == 404
+
+
 def test_cached_thumbnails_and_limits(monkeypatch):
     monkeypatch.setattr(proxy, '_cache', OrderedDict())
     monkeypatch.setattr(proxy, '_cache_size', 0)
@@ -100,9 +151,12 @@ def test_page_only_fetches_covers_for_unique_matches():
              dict(id=2, collection='ambiguous', matched_titles=['A', 'B'])]
     cur = MagicMock()
     cur.__iter__.side_effect = [iter([(1, None), (2, '["https://example.org/img"]')]),
-                                iter([('A', 'cover.jpg')])]
+                                iter([('A', 'cover.jpg'), ('A', 'next.jpg')])]
     proxy.attach_pictures(cur, posts)
     assert posts[0]['cover'] == 'cover.jpg' and posts[0]['image_count'] == 0
+    assert posts[0]['collection_images'] == ['cover.jpg', 'next.jpg']
+    assert 'ORDER BY m.title,i.sort_order,i.filename' in cur.execute.call_args.args[0]
+    assert 'collection_images' not in posts[1]
     assert 'cover' not in posts[1] and posts[1]['image_count'] == 1
     assert 'example.org' not in str(posts)
     assert cur.execute.call_args.args[1] == ('A',)

@@ -7,7 +7,7 @@
 
 /* 设置模态框样式 */
 .settings-modal .modal-card {
-    width: min(760px, calc(100vw - 2rem));
+    width: min(96vw, 1040px);
 }
 
 .settings-modal .table-container {

@@ -154,7 +154,7 @@ function updateViewerImage() {
         viewer.alt = '加载中…';
         const current = () => sequence === viewerPictureSequence;
         FeedPictures.request(viewer, picture.path+'view', current, true).then(ok => {
-            if (current()) viewer.alt = ok ? '原帖配图' : '该图片暂时无法加载';
+            if (current()) viewer.alt = ok === true ? '原帖配图' : '该图片暂时无法加载';
         });
     } else {
         viewer.src = buildImageUrl(picture);
