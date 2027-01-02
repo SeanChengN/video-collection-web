@@ -10,18 +10,68 @@ const FeedPictures = (() => {
             load(job).then(job.done).finally(() => { active--; pump(); });
         }
     }
-    async function directImage(response, signal) {
-        const {direct} = await response.json();
+    // Keep only aggregate stage counts, never source URLs or search text.
+    const labels = {
+        'proxy-ok':'代理成功','cors-ok':'浏览器读取成功','native-ok':'原生展示成功',
+        'cors-timeout':'浏览器读取超时','cors-network':'网络或跨域读取失败',
+        'native-failed':'原生展示失败','network-or-decode':'网络或解码失败',
+        'cors-response':'浏览器响应不可用','cors-limit':'浏览器下载超限',
+        'timeout':'请求超时','proxy-busy':'代理繁忙','proxy-timeout':'代理超时',
+        'proxy-forbidden':'图床拒绝 (403)','proxy-dns':'域名解析失败',
+        'proxy-tls':'证书或加密连接失败','proxy-blocked_target':'地址受限',
+        'proxy-decode':'代理解码失败','proxy-redirect':'跳转失败','proxy-connect':'连接失败',
+        'proxy-dimensions':'图片尺寸受限','proxy-upstream_status':'图床响应异常',
+        'proxy-encoding':'不支持的编码','proxy-download':'代理下载失败',
+        'proxy-size_limit':'代理下载超限','proxy-source_missing':'图片记录失效'
+    };
+    const counts = new Map();
+    function count(stage) {
+        const label = labels[stage] || '其他失败';
+        counts.set(label,(counts.get(label)||0)+1);
+    }
+    async function nativeImage(image, target, signal, current) {
+        if (signal.aborted || !current()) return false;
+        const stop = () => image.removeAttribute('src');
+        signal.addEventListener('abort',stop,{once:true});
+        try {
+            image.removeAttribute('crossorigin');
+            image.referrerPolicy = 'no-referrer';
+            image.src = target.href;
+            await image.decode();
+            const ok = current() && !signal.aborted && image.naturalWidth > 0;
+            if (ok) count('native-ok');
+            return ok;
+        } catch {
+            if (current()) count('native-failed');
+            return false;
+        } finally {
+            signal.removeEventListener('abort',stop);
+        }
+    }
+    async function directImage(response, image, current, budget) {
+        const {direct,native,native_host} = await response.json();
+        if (!direct || budget.aborted || !current()) return null;
         const target = new URL(direct);
         if (target.protocol !== 'https:' || target.port || target.username || target.password ||
             target.origin === location.origin) return null;
-        const result = await fetch(target, {
-            mode:'cors', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal
-        });
+        const signal = AbortSignal.any([budget,AbortSignal.timeout(6000)]);
+        let result;
+        try {
+            result = await fetch(target, {
+                mode:'cors', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal
+            });
+        } catch (error) {
+            if (budget.aborted || !current()) return null;
+            count(signal.aborted ? 'cors-timeout' : 'cors-network');
+            if (native !== true || target.hostname !== native_host ||
+                !(signal.aborted || error instanceof TypeError)) return null;
+            return nativeImage(image,target,AbortSignal.any([budget,AbortSignal.timeout(8000)]),current);
+        }
         const type = result.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
         const limit = 8 * 1024 * 1024;
         if (!result.ok || !['image/jpeg','image/png','image/webp','image/gif'].includes(type) ||
             Number(result.headers.get('Content-Length')) > limit) {
+            count(Number(result.headers.get('Content-Length')) > limit ? 'cors-limit' : 'cors-response');
             await result.body?.cancel();
             return null;
         }
@@ -33,6 +83,7 @@ const FeedPictures = (() => {
             if (done) break;
             size += value.byteLength;
             if (size > limit) {
+                count('cors-limit');
                 await reader.cancel();
                 return null;
             }
@@ -41,11 +92,14 @@ const FeedPictures = (() => {
         return new Blob(chunks,{type});
     }
     async function load({image, url, current, cancel}) {
+        const deadline = AbortSignal.timeout(26000);
+        const budget = cancel ? AbortSignal.any([cancel,deadline]) : deadline;
         try {
             for (let attempt = 0; attempt < 4 && current(); attempt++) {
                 const timeout = AbortSignal.timeout(15000);
-                const signal = cancel ? AbortSignal.any([cancel,timeout]) : timeout;
+                const signal = AbortSignal.any([budget,timeout]);
                 const response = await fetch(url, {signal,redirect:'error'});
+                if (!response.ok) count('proxy-'+(response.headers.get('X-Feed-Reason') || response.status));
                 if (response.status === 503) {
                     if (attempt === 3) return '繁忙';
                     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -54,7 +108,8 @@ const FeedPictures = (() => {
                 if (!current()) break;
                 let blob;
                 if (response.status === 502 && response.headers.get('Content-Type')?.startsWith('application/json')) {
-                    blob = await directImage(response,signal);
+                    blob = await directImage(response,image,current,budget);
+                    if (typeof blob === 'boolean') return blob;
                 } else if (response.ok && response.headers.get('Content-Type')?.startsWith('image/')) {
                     blob = await response.blob();
                 }
@@ -63,12 +118,15 @@ const FeedPictures = (() => {
                 try {
                     image.src = source;
                     await image.decode();
+                    if (current()) count(response.ok ? 'proxy-ok' : 'cors-ok');
                     return current();
                 } finally {
                     URL.revokeObjectURL(source);
                 }
             }
-        } catch { /* Keep a failed image isolated from the other gallery. */ }
+        } catch (error) {
+            if (current()) count(error.name === 'TimeoutError' ? 'timeout' : 'network-or-decode');
+        }
         return false;
     }
     function request(image, url, current, priority=false, cancel) {
@@ -131,7 +189,7 @@ const FeedPictures = (() => {
         observer.observe(container);
         return container;
     }
-    return {request, preview};
+    return {request, preview, stats:()=>Object.fromEntries(counts)};
 })();
 
 const VCFeeds = (() => {
@@ -249,6 +307,40 @@ const VCFeeds = (() => {
         }
     }
 
+    function hostSettings() {
+        const preset = note('正在读取图床设置…');
+        const status = note('');
+        const field = input('补充可信域名，用逗号或空格分隔');
+        field.disabled = true;
+        field.spellcheck = false;
+        field.autocomplete = 'off';
+        function show(data) {
+            preset.textContent = '系统预置 · '+(data.preset.join('、') || '暂无');
+            field.value = data.hosts.join(', ');
+            field.disabled = false;
+        }
+        const save = button('保存',async ()=>{
+            const hosts = field.value.split(/[\s,，]+/).filter(Boolean);
+            field.disabled = true;
+            try {
+                show(await request('save_feed_hosts',{hosts}));
+                message(status,'已保存');
+            } finally { field.disabled = false; }
+        },status,'save-btn');
+        save.disabled = true;
+        request('list_feed_hosts').then(data=>{ show(data); save.disabled = false; })
+            .catch(err=>message(status,err.message,true));
+        const stats = note('');
+        const report = () => {
+            const counts = FeedPictures.stats();
+            stats.textContent = Object.keys(counts).length
+                ? '本页各阶段请求次数（含重试） · '+Object.entries(counts).map(([key,n])=>key+' × '+n).join(' · ') : '本页还没有原帖图片请求';
+        };
+        return el('section','vc-feed-hosts',
+            line(el('strong','','可信图床'),button('查看本页加载统计',report,status)),
+            preset,note('仅填写完整域名。直连失败时，浏览器会自动向可信图床请求图片，可能携带该站 Cookie。'),
+            line(field,save),status,stats);
+    }
     async function sources(root) {
         const list = grid(['名称','订阅地址','间隔','最近成功采集','状态','操作'],'vc-sources');
         const status = note('');
@@ -337,7 +429,7 @@ const VCFeeds = (() => {
             show(draft,{name:'',url:'',enabled:true,interval_minutes:10},true);
         }
         root.replaceChildren(line(button('新增订阅源',add,status,'add-btn'),
-            button('刷新状态',()=>refresh(),status)),importer,status,list.table);
+            button('刷新状态',()=>refresh(),status)),importer,status,list.table,hostSettings());
         await refresh();
     }
     function importForm(feeds) {
@@ -366,6 +458,46 @@ const VCFeeds = (() => {
         },info);
         return el('div','vc-import',el('strong','','导入 TXT'),note('UTF-8，Tab 分隔，首行：番号、原始标题、原帖链接、发布时间、文章ID。后两列可留空。'),
             line(source,file,preview),info,confirmBox);
+    }
+    const recentKey = 'vc-feed-keywords-v1';
+    let recentTerms;
+    function recentSearches(run) {
+        if (!recentTerms) {
+            recentTerms = [];
+            try {
+                const saved = JSON.parse(localStorage.getItem(recentKey));
+                if (Array.isArray(saved)) recentTerms = saved.filter(v=>typeof v==='string' && v.trim()).slice(0,5);
+            } catch { /* Private browsing can disable storage. */ }
+        }
+        const list = el('div','wtl-recent-list');
+        const clear = el('button','wtl-recent-clear','清空');
+        clear.type = 'button';
+        const panel = el('div','wtl-recent-searches',
+            el('div','wtl-recent-head',el('span','wtl-recent-title','最近搜索'),clear),list);
+        function render() {
+            panel.hidden = !recentTerms.length;
+            list.replaceChildren(...recentTerms.map(term=>{
+                const item = el('button','wtl-recent-load',el('span','wtl-recent-name',term));
+                item.type = 'button';
+                item.title = term;
+                item.onclick = ()=>run(term);
+                return el('div','wtl-recent-item',item);
+            }));
+            list.scrollLeft = 0;
+        }
+        function save(terms) {
+            recentTerms = terms;
+            try {
+                if (terms.length) localStorage.setItem(recentKey,JSON.stringify(terms));
+                else localStorage.removeItem(recentKey);
+            } catch { /* Keep the in-memory list usable. */ }
+            render();
+        }
+        clear.onclick = ()=>save([]);
+        render();
+        return {panel,remember(term) {
+            if (term) save([term,...recentTerms.filter(v=>v!==term)].slice(0,5));
+        }};
     }
     async function renderHistory(root) {
         const {sources:feeds} = await request('list_feed_sources');
@@ -397,6 +529,12 @@ const VCFeeds = (() => {
             items.forEach(b=>{ b.disabled = saving; });
         }
         let pageImages;
+        root.stopPictures?.();
+        root.stopPictures = () => {
+            sequence++;
+            pageImages?.abort();
+            pictures.disconnect();
+        };
         const pictures = new IntersectionObserver(entries=>{
             for (const entry of entries) {
                 if (!entry.isIntersecting) continue;
@@ -419,9 +557,9 @@ const VCFeeds = (() => {
                 el('span',post.processed?'vc-marked':'vc-muted',post.processed?'已处理':'待处理'));
             return row;
         }
-        async function load(page=1,refresh=true) {
+        async function load(page=1,refresh=true,remember=false) {
             const token = ++sequence;
-            if (refresh) filters = {query:q.value,source_id:Number(val(source))||undefined,
+            if (refresh) filters = {query:q.value.trim(),source_id:Number(val(source))||undefined,
                 collection:val(state),processed:val(processed)};
             message(status,'正在核对收藏…');
             pageImages?.abort();
@@ -435,6 +573,7 @@ const VCFeeds = (() => {
             try {
                 const {posts,total} = await request('search_history',{...filters,page});
                 if (token!==sequence) return;
+                if (remember) recent.remember(filters.query);
                 const pages = Math.ceil(total/20);
                 if (page>1 && !posts.length) return load(Math.max(1,pages),false);
                 current = page;
@@ -469,13 +608,15 @@ const VCFeeds = (() => {
                 saving = false;
             }
         }
-        const search = button('搜索',()=>load(),status,'is-info search-btn');
+        const submit = ()=>load(1,true,true);
+        const recent = recentSearches(term=>{ q.value = term; submit(); });
+        const search = button('搜索',submit,status,'is-info search-btn');
         search.classList.remove('is-small');
         search.prepend(el('span','icon',createSpriteSvg('search-btn-icon')));
-        q.onkeydown = e => { if (e.key==='Enter' && !e.isComposing) load(); };
+        q.onkeydown = e => { if (e.key==='Enter' && !e.isComposing) submit(); };
         for (const sel of [source,state,processed]) sel.onchange = ()=>load();
         const field = el('div','field has-addons',el('div','control is-expanded',q),el('div','control',search));
-        root.replaceChildren(el('div','sticky-search',field,line(source,state,processed),
+        root.replaceChildren(el('div','sticky-search',field,recent.panel,line(source,state,processed),
             line(counter,all,done,undo),status),el('div','scroll-content',list.table,pager));
         await load();
     }
@@ -495,6 +636,10 @@ const VCFeeds = (() => {
             if (ModalManager.minimizedModals.has('historyModal')) return ModalManager.restoreModal('historyModal');
             ModalManager.open('historyModal');
             render('vc-history',renderHistory);
+        },
+        closeHistory() {
+            byId('vc-history').stopPictures?.();
+            ModalManager.close('historyModal');
         }
     };
 })();

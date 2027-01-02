@@ -34,7 +34,9 @@ const event_map = {
     confirm_history_import: 1035,
     search_history: 1036,
     set_processed: 1038,
-    set_gap_reviewed: 1039
+    set_gap_reviewed: 1039,
+    list_feed_hosts: 1040,
+    save_feed_hosts: 1041
 };
 
 window.event_map = event_map;

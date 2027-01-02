@@ -2,6 +2,11 @@
 .vc-feeds .vc-line {display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; margin:.65rem 0}
 .vc-feeds .vc-line > label {display:flex; gap:var(--vc-space-1); align-items:center}
 .vc-feeds strong {color:inherit}
+#historyModal .wtl-recent-searches:not([hidden]) {display:flex; align-items:center; gap:var(--vc-space-3)}
+#historyModal .wtl-recent-head {flex:none; margin:0}
+#historyModal .wtl-recent-list {min-width:0}
+.vc-feed-hosts {margin-top:var(--vc-space-4); border-top:1px solid var(--vc-service-card-border); overflow-wrap:anywhere}
+.vc-feed-hosts .input {flex:1 1 14rem; min-width:0}
 .vc-history-count {font-variant-numeric:tabular-nums; margin-right:auto}
 .vc-history-count .results-count-summary {margin:0; color:var(--vc-color-text-muted)}
 .vc-feeds .button.is-small {width:auto; flex:none}

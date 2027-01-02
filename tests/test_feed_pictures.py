@@ -101,6 +101,7 @@ def test_unsafe_or_looping_redirect_never_allows_direct(monkeypatch, location):
 def test_only_verified_host_can_offer_direct_on_timeout_or_denial(monkeypatch, timeout):
     monkeypatch.setattr(proxy, '_cache', OrderedDict())
     monkeypatch.setattr(proxy, '_cache_size', 0)
+    monkeypatch.setattr(proxy.feed_hosts, 'trusted', lambda host: False)
     pool = MagicMock()
     call = pool.return_value.urlopen
     if timeout:
@@ -113,6 +114,7 @@ def test_only_verified_host_can_offer_direct_on_timeout_or_denial(monkeypatch, t
         result = proxy._serve('https://example.org/photo', 'thumb')
         assert result.status_code == 502 and result.get_json() == {'direct': 'https://example.org/photo'}
         assert result.cache_control.no_store
+        assert result.headers['X-Feed-Reason'] == ('timeout' if timeout else 'forbidden')
     assert call.call_count == 1
     monkeypatch.setattr(proxy, '_public_address', MagicMock(side_effect=ValueError()))
     assert proxy._serve('https://blocked.example.org/p', 'thumb').status_code == 404
@@ -140,10 +142,12 @@ def test_cached_thumbnails_and_limits(monkeypatch):
     assert len(proxy._cache) == 1 and proxy._cache_size == len(first.data)
     download.return_value = b'<html>invalid</html>'
     for _ in range(2):
-        assert proxy._serve(url + '3', 'thumb').status_code == 404
+        result = proxy._serve(url + '3', 'thumb')
+        assert result.status_code == 404 and result.headers['X-Feed-Reason'] == 'decode'
     assert download.call_count == 4
     monkeypatch.setattr(proxy, '_pending', {'a', 'b'})
-    assert proxy._serve(url + '4', 'thumb').status_code == 503
+    result = proxy._serve(url + '4', 'thumb')
+    assert result.status_code == 503 and result.headers['X-Feed-Reason'] == 'busy'
 
 
 def test_page_only_fetches_covers_for_unique_matches():

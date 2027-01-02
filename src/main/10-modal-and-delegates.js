@@ -31,7 +31,7 @@ function initStaticEventDelegates() {
         'refresh-wtl-status': refreshWtlStatus,
         'close-jackett-modal': closeJackettModal,
         'close-thunder-modal': closeThunderModal,
-        'close-history-modal': () => ModalManager.close('historyModal'),
+        'close-history-modal': VCFeeds.closeHistory,
         'close-gateway-modal': () => ModalManager.close('gatewayModal'),
         'close-emby-modal': closeEmbyModal,
         'search-emby': searchEmby,

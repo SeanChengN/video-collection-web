@@ -1,4 +1,5 @@
 let viewerPictureSequence = 0;
+let viewerPictureAbort;
 
 function openImageViewer(imageFilenames, movieTitle, startIndex = 0) {
     stopImageViewerEmbyPlayback();
@@ -147,13 +148,15 @@ function updateViewerImage() {
     resetImageViewerScroll();
     viewer.style.height = 'auto';
     const picture = currentImages[currentImageIndex];
+    viewerPictureAbort?.abort();
     const sequence = ++viewerPictureSequence;
     viewer.alt = '大图预览';
     if (picture.path) {
         viewer.removeAttribute('src');
         viewer.alt = '加载中…';
         const current = () => sequence === viewerPictureSequence;
-        FeedPictures.request(viewer, picture.path+'view', current, true).then(ok => {
+        viewerPictureAbort = new AbortController();
+        FeedPictures.request(viewer, picture.path+'view', current, true, viewerPictureAbort.signal).then(ok => {
             if (current()) viewer.alt = ok === true ? '原帖配图' : '该图片暂时无法加载';
         });
     } else {
@@ -255,6 +258,7 @@ function updateImageCounter() {
     counter.textContent = `${currentImageIndex + 1} / ${currentImages.length}`;
 }
 function closeImageViewer() {
+    viewerPictureAbort?.abort();
     viewerPictureSequence++;
     stopImageViewerEmbyPlayback();
     currentImageMovieTitle = '';

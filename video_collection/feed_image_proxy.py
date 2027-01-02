@@ -10,9 +10,11 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from flask import Response
+import idna
 from PIL import Image, ImageOps
 import urllib3
 
+from . import feed_hosts
 from .database import build_db_config, get_db_connection
 from .feed_pictures import image_url, MAX_IMAGES
 
@@ -63,16 +65,20 @@ def attach_pictures(cur, posts):
             post['cover'] = images[0] if images else None
 
 
+class _Failure(ValueError):
+    """Only fixed reason codes may cross the response boundary."""
+
+
 def _public_address(host):
     addresses = []
     for result in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM):
         ip = ipaddress.ip_address(result[4][0])
         if (not ip.is_global or ip.is_multicast or ip.is_reserved or ip.is_loopback
                 or ip.is_link_local or getattr(ip, 'ipv4_mapped', None) or '%' in str(ip)):
-            raise ValueError('Not a public image host')
+            raise _Failure('blocked_target')
         addresses.append(ip)
     if not addresses:
-        raise ValueError('Missing image address')
+        raise _Failure('dns')
     return str(next((ip for ip in addresses if ip.version == 4), addresses[0]))
 
 
@@ -84,12 +90,34 @@ def _download(url):
     deadline = monotonic() + 10
     visited = set()
     for _ in range(4):
-        if not url or url in visited or monotonic() >= deadline:
-            break
+        if not url or url in visited:
+            raise _Failure('redirect')
+        if monotonic() >= deadline:
+            raise _Failure('timeout')
         visited.add(url)
         parsed = urlsplit(url)
-        host = parsed.hostname.encode('idna').decode('ascii')
-        address = _public_address(host)
+        # Serialize the exact authority used for DNS, TLS and Host. Never echo
+        # an ambiguous Unicode, escaped or browser-specific authority to JS.
+        try:
+            ip = ipaddress.ip_address(parsed.hostname)
+        except ValueError:
+            try:
+                host = idna.encode(parsed.hostname, uts46=True, std3_rules=True).decode('ascii').lower()
+            except idna.IDNAError:
+                raise _Failure('blocked_target') from None
+            host = host.removesuffix('.')
+            if not host:
+                raise _Failure('blocked_target')
+            authority = host
+        else:
+            if '%' in parsed.hostname:
+                raise _Failure('blocked_target')
+            host = str(ip)
+            authority = f'[{host}]' if ip.version == 6 else host
+        try:
+            address = _public_address(host)
+        except OSError:
+            raise _Failure('dns') from None
         path = (parsed.path or '/') + ('?' + parsed.query if parsed.query else '')
         pool = urllib3.HTTPSConnectionPool(address, port=443, server_hostname=host, assert_hostname=host,
                                            cert_reqs='CERT_REQUIRED', timeout=urllib3.Timeout(
@@ -102,71 +130,117 @@ def _download(url):
                     url = image_url(response.headers.get('Location'), url)
                     continue
                 if response.status == 403:
-                    raise _DirectAllowed(url)
-                if (response.status != 200 or response.headers.get('Content-Encoding', 'identity') != 'identity'
-                        or int(response.headers.get('Content-Length', 0)) > _SOURCE_BYTES):
-                    raise ValueError('Invalid image response')
+                    raise _DirectAllowed(parsed._replace(netloc=authority).geturl(), 'forbidden')
+                if response.status != 200:
+                    raise _Failure('upstream_status')
+                if response.headers.get('Content-Encoding', 'identity') != 'identity':
+                    raise _Failure('encoding')
+                if int(response.headers.get('Content-Length', 0)) > _SOURCE_BYTES:
+                    raise _Failure('size_limit')
                 body = bytearray()
                 for chunk in response.stream(65536, decode_content=False):
-                    if len(body) + len(chunk) > _SOURCE_BYTES or monotonic() > deadline:
-                        raise ValueError('Image exceeds limits')
+                    if len(body) + len(chunk) > _SOURCE_BYTES:
+                        raise _Failure('size_limit')
+                    if monotonic() > deadline:
+                        raise _Failure('timeout')
                     body.extend(chunk)
                 return bytes(body)
+        except urllib3.exceptions.NameResolutionError:
+            raise _Failure('dns') from None
+        except urllib3.exceptions.NewConnectionError:
+            raise _Failure('connect') from None
         except (urllib3.exceptions.ReadTimeoutError, urllib3.exceptions.ConnectTimeoutError, TimeoutError):
-            raise _DirectAllowed(url) from None
-    raise ValueError('Invalid image redirect or deadline exceeded')
+            raise _DirectAllowed(parsed._replace(netloc=authority).geturl(), 'timeout') from None
+    raise _Failure('redirect')
 
 
 def _resize(body, size):
     with Image.open(io.BytesIO(body), formats=['JPEG', 'PNG', 'GIF', 'WEBP']) as image:
         if image.width * image.height > 20_000_000 or min(image.size) <= 2:
-            raise ValueError('Invalid image dimensions')
+            raise _Failure('dimensions')
         image.thumbnail((size, size))
         out = io.BytesIO()
         ImageOps.exif_transpose(image).convert('RGB').save(out, format='JPEG', quality=85)
         return out.getvalue()
 
 
-def _result(body, direct=None):
+def _result(body, direct=None, reason='source_missing'):
+    if body:
+        return Response(body, mimetype='image/jpeg', headers={
+            'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff'})
+    headers = {'Cache-Control': 'no-store', 'X-Feed-Reason': reason}
     if direct:
-        return Response(json.dumps({'direct': direct}), status=502, mimetype='application/json',
-                        headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
-    if not body:
-        return Response(status=404, headers={'Cache-Control': 'no-store'})
-    return Response(body, mimetype='image/jpeg', headers={
-        'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff'})
+        payload = {'direct': direct}
+        parsed = urlsplit(direct)
+        try:
+            host = feed_hosts.domain(parsed.hostname)
+        except ValueError:
+            host = None
+        if (host and parsed.scheme == 'https' and parsed.netloc == host
+                and image_url(direct) == direct and feed_hosts.trusted(host)):
+            payload.update(native=True, native_host=host)
+        headers['X-Content-Type-Options'] = 'nosniff'
+        return Response(json.dumps(payload), status=502, mimetype='application/json', headers=headers)
+    if reason == 'busy':
+        headers['Retry-After'] = '1'
+        return Response(status=503, headers=headers)
+    return Response(status=404, headers=headers)
+
+
+def _fetch_picture(url, variant):
+    try:
+        source = _download(url)
+    except _DirectAllowed as exc:
+        direct, reason = exc.args
+        return b'', direct, reason
+    except _Failure as exc:
+        return b'', None, exc.args[0]
+    except socket.gaierror:
+        return b'', None, 'dns'
+    except urllib3.exceptions.SSLError:
+        return b'', None, 'tls'
+    except (ValueError, OSError, urllib3.exceptions.HTTPError, OverflowError):
+        return b'', None, 'download'
+    try:
+        return _resize(source, _DIMENSIONS[variant]), None, None
+    except _Failure as exc:
+        return b'', None, exc.args[0]
+    except Image.DecompressionBombError:
+        return b'', None, 'dimensions'
+    except (ValueError, OSError, SyntaxError, OverflowError):
+        return b'', None, 'decode'
 
 
 def _serve(url, variant):
     global _cache_size
     key = (hashlib.sha256(url.encode()).digest(), variant)
+    cached = None
     with _lock:
         if key in _cache:
-            expires, body, direct = _cache.pop(key)
+            expires, result = _cache.pop(key)
             if expires > monotonic():
-                _cache[key] = expires, body, direct
-                return _result(body, direct)
-            _cache_size -= len(body)
-        # Do not tie up remaining application threads waiting for another download.
-        if key in _pending or len(_pending) >= 2:
-            return Response(status=503, headers={'Retry-After': '1', 'Cache-Control': 'no-store'})
-        _pending.add(key)
-    direct = None
+                _cache[key] = expires, result
+                cached = result
+            else:
+                _cache_size -= len(result[0])
+        if cached is None:
+            if key in _pending or len(_pending) >= 2:
+                return _result(None, reason='busy')
+            _pending.add(key)
+    # Resolve current trust outside the cache lock, including on negative hits.
+    if cached is not None:
+        return _result(*cached)
     try:
-        try:
-            body = _resize(_download(url), _DIMENSIONS[variant])
-        except _DirectAllowed as exc:
-            body, direct = b'', exc.args[0]
-        except (ValueError, OSError, urllib3.exceptions.HTTPError, Image.DecompressionBombError,
-                SyntaxError, OverflowError):
-            body = b''
+        result = _fetch_picture(url, variant)
+        body = result[0]
         if variant == 'thumb' or not body:
             with _lock:
-                _cache[key] = monotonic() + (86400 if body else 60), body, direct
+                _cache[key] = monotonic() + (86400 if body else 60), result
                 _cache_size += len(body)
                 while _cache_size > _CACHE_BYTES or len(_cache) > 4096:
-                    _cache_size -= len(_cache.popitem(last=False)[1][1])
-        return _result(body, direct)
+                    _, evicted = _cache.popitem(last=False)[1]
+                    _cache_size -= len(evicted[0])
+        return _result(*result)
     finally:
         with _lock:
             _pending.discard(key)
@@ -183,4 +257,4 @@ def serve_picture(post_id, version, index, variant):
     if version != actual or index >= len(urls):
         return _result(None)
     url = image_url(urls[index])
-    return _serve(url, variant) if url else _result(None)
+    return _serve(url, variant) if url else _result(None, reason='blocked_target')

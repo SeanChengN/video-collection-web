@@ -610,6 +610,18 @@ def test_wtl_status_indicator_uses_safe_status_api():
     assert "#wtlModal .wtl-status-meta {\n        display: none;" not in styles
 
 
+def test_subscription_history_is_separate_and_native_images_require_permission():
+    source = (FRONTEND_SOURCE_DIR / "30-settings" / "40-subscriptions.js").read_text(encoding="utf-8")
+    assert "vc-feed-keywords-v1" in source and "vc-wtl-search-cache" not in source
+    assert "recentTerms.filter(v=>v!==term)].slice(0,5)" in source
+    assert "if (remember) recent.remember(filters.query)" in source
+    assert "field,recent.panel,line(source,state,processed)" in source
+    assert "native !== true || target.hostname !== native_host" in source
+    assert "image.referrerPolicy = 'no-referrer'" in source
+    assert "image.removeAttribute('crossorigin')" in source
+    assert "budget.aborted || !current()" in source
+
+
 def test_wtl_successful_searches_use_persistent_five_item_lru_cache():
     template = INDEX_TEMPLATE.read_text(encoding="utf-8")
     actions = (FRONTEND_SOURCE_DIR / "10-modal-and-delegates.js").read_text(encoding="utf-8")

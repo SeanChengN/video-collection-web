@@ -1,5 +1,5 @@
 """Registry and maintenance boundary for the subscription and settings events."""
-from . import service_settings, feed_collector, history_store, history_search
+from . import feed_hosts, service_settings, feed_collector, history_store, history_search
 
 EVENTS = {
     1027: service_settings.get_service_settings,
@@ -12,13 +12,15 @@ EVENTS = {
     1036: history_search.search_history,
     1038: history_search.set_processed,
     1039: feed_collector.set_gap_reviewed,
+    1040: feed_hosts.list_feed_hosts,
+    1041: feed_hosts.save_feed_hosts,
 }
 
 
 def initialize_subscriptions(connection_factory):
     with connection_factory() as conn:
         cur = conn.cursor()
-        for module in (service_settings, feed_collector, history_store, history_search):
+        for module in (service_settings, feed_hosts, feed_collector, history_store, history_search):
             module.init_schema(cur)
         cur.execute("INSERT IGNORE INTO schema_migrations(version) VALUES ('subscriptions_v1')")
         conn.commit()
