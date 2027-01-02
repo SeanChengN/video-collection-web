@@ -1,3 +1,89 @@
+// Keep image traffic below the worker's request-thread limit.
+const FeedPictures = (() => {
+    const queue = [];
+    let active = 0;
+    function pump() {
+        while (active < 2 && queue.length) {
+            const job = queue.shift();
+            if (!job.current()) { job.done(false); continue; }
+            active++;
+            load(job).then(job.done).finally(() => { active--; pump(); });
+        }
+    }
+    async function load({image, url, current}) {
+        try {
+            for (let attempt = 0; attempt < 4 && current(); attempt++) {
+                const response = await fetch(url, {signal: AbortSignal.timeout(15000)});
+                if (response.status === 503) {
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    continue;
+                }
+                if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) break;
+                const blob = await response.blob();
+                if (!current()) break;
+                const source = URL.createObjectURL(blob);
+                try {
+                    image.src = source;
+                    await image.decode();
+                    return current();
+                } finally {
+                    URL.revokeObjectURL(source);
+                }
+            }
+        } catch { /* A missing picture must not block the rest of the post. */ }
+        return false;
+    }
+    function request(image, url, current, priority=false) {
+        return new Promise(done => {
+            const job = {image,url,current,done};
+            if (priority) queue.unshift(job);
+            else queue.push(job);
+            pump();
+        });
+    }
+    function preview(post, observer) {
+        const count = post.image_count || 0;
+        const container = createEl('div', {className:'vc-post-preview'});
+        if (!count && !post.cover) return container;
+        container.classList.add('has-picture');
+        const entries = Array.from({length:count}, (_,i)=>({
+            path:'/feed-images/'+post.id+'/'+post.image_version+'/'+i+'/'
+        }));
+        const image = createEl('img',{attrs:{alt:''}});
+        const current = () => container.isConnected;
+        const show = (label, open) => {
+            const badge = createEl('span',{text:label});
+            const button = createEl('button',{className:'movie-card-cover',attrs:{
+                type:'button','aria-label':'查看图片：'+post.title+' · '+label
+            }},[image,badge]);
+            button.onclick = open;
+            container.replaceChildren(button);
+        };
+        container.loadPreview = async () => {
+            // Limit automatic retries for albums with many broken links.
+            for (let i=0; i<Math.min(count,3) && current(); i++) {
+                if (await request(image,entries[i].path+'thumb',current)) {
+                    show(count+' 张',()=>openImageViewer(entries,post.title,i));
+                    return;
+                }
+            }
+            if (post.cover && current() && await request(image,buildImageUrl(post.cover,'cover'),current)) {
+                show('收藏库',()=>openImageViewer([post.cover],post.matched_titles[0]));
+                if (count <= 3) return;
+            }
+            if (!count) container.classList.remove('has-picture');
+            if (count && current()) {
+                const link = createEl('button',{className:'button is-small',attrs:{type:'button'},text:'查看 '+count+' 张'});
+                link.onclick = ()=>openImageViewer(entries,post.title);
+                container.append(link);
+            }
+        };
+        observer.observe(container);
+        return container;
+    }
+    return {request, preview};
+})();
+
 const VCFeeds = (() => {
     const byId = id => document.getElementById(id);
     const el = (tag, className, ...children) => {
@@ -120,6 +206,15 @@ const VCFeeds = (() => {
         const importer = el('div','');
         let draft;
         let refreshSequence = 0;
+        function fitSourceWindow() {
+            const card = root.closest('.modal-card');
+            if (!card || !card.offsetWidth) return;
+            const box = card.getBoundingClientRect();
+            if (box.right > innerWidth || box.left < 0)
+                card.style.left = Math.max(0,(innerWidth-card.offsetWidth)/2)+'px';
+            if (box.bottom > innerHeight || box.top < 0)
+                card.style.top = Math.max(0,(innerHeight-card.offsetHeight)/2)+'px';
+        }
         function show(row,f,editing=false,notice='') {
             row.classList.toggle('is-editing',editing);
             const name = input('来源名称',f.name);
@@ -148,13 +243,21 @@ const VCFeeds = (() => {
                 message(info,'已排队，稍后刷新状态查看结果');
             },info));
             const state = el('div','',editing?enabled:f.enabled?'已启用':'已暂停');
-            if (f.last_error || f.gap) state.append(el('p','vc-alert',f.last_error||'采集窗口无重叠，请核对并补录'));
+            if (f.last_error) state.append(el('p','vc-alert',f.last_error));
+            if (f.gap) {
+                state.append(el('p','vc-gap-warning','采集记录可能不连续，请核对'),
+                    note(f.gap_at ? '触发于 '+stamp(f.gap_at) : '触发时间未知'));
+                if (!editing) actions.append(button('已核对',async()=>{
+                    const {cleared} = await request('set_gap_reviewed',{id:f.id,revision:f.gap_revision});
+                    await refresh(f.id,cleared?'已核对':'提醒已更新，请重新查看');
+                },info));
+            }
             list.fill(row,editing?name:f.name,editing?url:f.url,editing?minutes:f.interval_minutes+' 分钟',
                 f.last_success?el('div','',stamp(f.last_success),note('新增 '+f.last_count+' 条')):'尚无',
                 state,el('div','',actions,info));
             if (editing) name.focus();
         }
-        async function refresh(savedId) {
+        async function refresh(savedId, notice='已保存') {
             const token = ++refreshSequence;
             const {sources:feeds} = await request('list_feed_sources');
             if (token!==refreshSequence) return;
@@ -165,7 +268,7 @@ const VCFeeds = (() => {
                     rows.set(f.id,row);
                 }
                 const row = rows.get(f.id);
-                if (!row.classList.contains('is-editing')) show(row,f,false,savedId===f.id?'已保存':'');
+                if (!row.classList.contains('is-editing')) show(row,f,false,savedId===f.id?notice:'');
             }
             if (feeds.length && !importer.firstChild) importer.append(importForm(feeds));
             else if (feeds.length) {
@@ -175,6 +278,7 @@ const VCFeeds = (() => {
                 menu.value = selected;
             }
             message(status,feeds.length?'':'请先新增订阅源，再导入历史。');
+            requestAnimationFrame(fitSourceWindow);
         }
         function add() {
             if (draft) return draft.querySelector('input').focus();
@@ -222,7 +326,7 @@ const VCFeeds = (() => {
         const state = select('收藏状态',[['','全部收藏状态'],...Object.entries(states)]);
         const processed = select('处理状态',[['','全部处理状态'],['no','待处理'],['yes','已处理']]);
         const status = note('');
-        const list = grid(['选择','番号','原标题','来源','发布时间','收藏状态','处理状态'],'vc-posts');
+        const list = grid(['选择','番号','图片','原标题','来源','发布时间','收藏状态','处理状态'],'vc-posts');
         const pager = el('div','vc-pager');
         const counter = el('div','vc-history-count');
         const all = check('选择本页',false);
@@ -242,6 +346,13 @@ const VCFeeds = (() => {
             done.disabled = undo.disabled = saving || !count;
             items.forEach(b=>{ b.disabled = saving; });
         }
+        const pictures = new IntersectionObserver(entries=>{
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                pictures.unobserve(entry.target);
+                entry.target.loadPreview();
+            }
+        }, {root:root.closest('.modal-card-body'),rootMargin:'120px'});
         function postRow(post) {
             const row = el('tr','');
             const box = createEl('input',{props:{type:'checkbox'},dataset:{id:post.id},
@@ -250,7 +361,8 @@ const VCFeeds = (() => {
             if (/^https?:\/\//i.test(post.url)) link.href = post.url;
             const match = el('div',post.collection==='collected'?'vc-marked':'',states[post.collection]);
             if (post.matched_titles.length) match.append(note(post.matched_titles.join('、')));
-            list.fill(row,box,post.code||'未解析',link,post.source_name,stamp(post.published_at),match,
+            list.fill(row,box,post.code||'未解析',FeedPictures.preview(post,pictures),
+                link,post.source_name,stamp(post.published_at),match,
                 el('span',post.processed?'vc-marked':'vc-muted',post.processed?'已处理':'待处理'));
             return row;
         }
@@ -259,6 +371,7 @@ const VCFeeds = (() => {
             if (refresh) filters = {query:q.value,source_id:Number(val(source))||undefined,
                 collection:val(state),processed:val(processed)};
             message(status,'正在核对收藏…');
+            pictures.disconnect();
             list.body.replaceChildren();
             pager.replaceChildren();
             sync();

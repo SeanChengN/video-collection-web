@@ -11,6 +11,7 @@ EVENTS = {
     1035: history_store.confirm_history_import,
     1036: history_search.search_history,
     1038: history_search.set_processed,
+    1039: feed_collector.set_gap_reviewed,
 }
 
 

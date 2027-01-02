@@ -13,7 +13,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from video_collection import database, movie_metadata, schema, security
 from video_collection.config import env_bool, env_int
 from video_collection.paths import is_path_inside
-from video_collection import feed_collector, service_settings
+from video_collection import feed_collector, feed_image_proxy, service_settings
 from video_collection.subscription_api import register_subscription_events, initialize_subscriptions
 from video_collection import uploads as upload_helpers
 from video_collection import videos as video_helpers
@@ -707,6 +707,11 @@ def index():
 @app.route('/src/<path:filename>')
 def serve_src(filename):
     return send_from_directory('src', filename)
+
+@app.route('/feed-images/<int:post_id>/<version>/<int:index>/<variant>')
+def serve_feed_image(post_id, version, index, variant):
+    return feed_image_proxy.serve_picture(post_id, version, index, variant)
+
 
 # 图片文件路由
 @app.route('/images/<path:filename>')

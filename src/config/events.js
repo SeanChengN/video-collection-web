@@ -33,7 +33,8 @@ const event_map = {
     preview_history_import: 1034,
     confirm_history_import: 1035,
     search_history: 1036,
-    set_processed: 1038
+    set_processed: 1038,
+    set_gap_reviewed: 1039
 };
 
 window.event_map = event_map;

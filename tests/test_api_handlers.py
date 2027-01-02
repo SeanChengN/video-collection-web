@@ -64,7 +64,7 @@ def test_backend_api_events_match_frontend_event_map():
     backend_events = {
         event_id: event['name']
         for event_id, event in app_module.API_EVENTS.items()
-        if 1001 <= event_id <= 1038
+        if 1001 <= event_id <= 1039
     }
 
     assert backend_events == frontend_events

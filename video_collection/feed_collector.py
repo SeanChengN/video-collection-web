@@ -15,6 +15,7 @@ from xml.etree import ElementTree as ET
 import urllib3
 
 from .database import build_db_config, get_db_connection
+from .feed_pictures import extract_images
 from .history_store import ingest_posts, valid_link, parse_time
 
 _started = False
@@ -33,6 +34,23 @@ def init_schema(cur):
         snapshot MEDIUMTEXT, ticket CHAR(32), lease_until DATETIME,
         INDEX due(enabled,next_run)
     ) DEFAULT CHARSET=utf8mb4""")
+    cur.execute("""ALTER TABLE feed_sources
+        ADD COLUMN IF NOT EXISTS gap_at DATETIME NULL,
+        ADD COLUMN IF NOT EXISTS gap_revision BIGINT NOT NULL DEFAULT 0""")
+
+
+def set_gap_reviewed(data):
+    sid, revision = data.get('id'), data.get('revision')
+    if (type(sid) is not int or not 0 < sid < 2**63 or
+            type(revision) is not int or not 0 <= revision < 2**63):
+        raise ValueError('来源或提醒序号无效')
+    with get_db_connection(build_db_config()) as conn:
+        cur = conn.cursor()
+        cur.execute("""UPDATE feed_sources SET gap=0, gap_at=NULL
+                       WHERE id=%s AND gap=1 AND gap_revision=%s""", (sid, revision))
+        cleared = cur.rowcount == 1
+        conn.commit()
+    return dict(cleared=cleared)
 
 
 def _check(url, resolve=False):
@@ -57,7 +75,7 @@ def _check(url, resolve=False):
 def list_feed_sources(data):
     with get_db_connection(build_db_config()) as conn:
         cur = conn.cursor(dictionary=True)
-        cur.execute("""SELECT id,name,url,enabled,interval_minutes,last_success,last_error,gap,next_run,last_count
+        cur.execute("""SELECT id,name,url,enabled,interval_minutes,last_success,last_error,gap,gap_at,gap_revision,next_run,last_count
                        FROM feed_sources ORDER BY id""")
         return dict(sources=cur.fetchall())
 
@@ -135,7 +153,8 @@ def parse_feed(raw):
                     stamp = parse_time(raw_date)
                 except (ValueError,OverflowError):
                     pass
-        posts[guid] = dict(title=title,url=url,guid=guid,published_at=stamp)
+        posts[guid] = dict(title=title,url=url,guid=guid,published_at=stamp,
+                           images=extract_images(node, url))
     if not posts or len(posts)>2000:
         raise ValueError('订阅为空或超过 2000 条')
     return list(posts.values())
@@ -208,8 +227,9 @@ def poll_once(lock):
             prev = json.loads(src['snapshot'] or '[]')
             gap = bool(prev and set(prev).isdisjoint(ids))
             cur.execute("""UPDATE feed_sources SET last_success=UTC_TIMESTAMP(),snapshot=%s,
-                           failures=0,last_error=%s,gap=(gap OR %s),last_count=%s WHERE id=%s""",
-                        (json.dumps(ids),'部分文章标识冲突' if stats['conflicts'] else '',gap,stats['added'],key[1]))
+                           failures=0,last_error=%s,gap=(gap OR %s),
+                           gap_at=IF(%s,UTC_TIMESTAMP(),gap_at),gap_revision=gap_revision+%s,last_count=%s WHERE id=%s""",
+                        (json.dumps(ids),'部分文章标识冲突' if stats['conflicts'] else '',gap,gap,gap,stats['added'],key[1]))
         cur.execute("""UPDATE feed_sources SET ticket=NULL,lease_until=NULL,
                        next_run=UTC_TIMESTAMP()+INTERVAL %s MINUTE WHERE id=%s""",(delay,key[1]))
         conn.commit()

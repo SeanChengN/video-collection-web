@@ -1,10 +1,12 @@
-function openImageViewer(imageFilenames, movieTitle) {
+let viewerPictureSequence = 0;
+
+function openImageViewer(imageFilenames, movieTitle, startIndex = 0) {
     stopImageViewerEmbyPlayback();
-    currentImageIndex = 0;
+    currentImageIndex = startIndex;
     currentImages = [];
-    currentImageMovieTitle = movieTitle || '';
+    currentImageMovieTitle = Array.isArray(imageFilenames) ? '' : (movieTitle || '');
     
-    currentImages = imageFilenames.split(',').filter(name => name.trim());
+    currentImages = Array.isArray(imageFilenames) ? imageFilenames : imageFilenames.split(',').filter(name => name.trim());
 
     const modal = document.getElementById('imageViewerModal');
     setImageViewerModalWidth();
@@ -16,6 +18,7 @@ function openImageViewer(imageFilenames, movieTitle) {
 }
 
 function parseImageCaptureTimestamp(filename) {
+    if (typeof filename !== 'string') return null;
     const match = String(filename || '').match(/__at-(\d+(?:\.\d{1,2})?)s\.webp$/i);
     if (!match) return null;
     const timestamp = Number(match[1]);
@@ -143,12 +146,24 @@ function updateViewerImage() {
     viewer.onload = scheduleImageViewerResize;
     resetImageViewerScroll();
     viewer.style.height = 'auto';
-    viewer.src = buildImageUrl(currentImages[currentImageIndex]);
+    const picture = currentImages[currentImageIndex];
+    const sequence = ++viewerPictureSequence;
+    viewer.alt = '大图预览';
+    if (picture.path) {
+        viewer.removeAttribute('src');
+        viewer.alt = '加载中…';
+        const current = () => sequence === viewerPictureSequence;
+        FeedPictures.request(viewer, picture.path+'view', current, true).then(ok => {
+            if (current()) viewer.alt = ok ? '原帖配图' : '该图片暂时无法加载';
+        });
+    } else {
+        viewer.src = buildImageUrl(picture);
+    }
     if (viewer.complete) {
         scheduleImageViewerResize();
     }
 
-    const captureTimestamp = parseImageCaptureTimestamp(currentImages[currentImageIndex]);
+    const captureTimestamp = currentImageMovieTitle ? parseImageCaptureTimestamp(picture) : null;
     if (timecode) {
         timecode.hidden = captureTimestamp === null;
         timecode.disabled = false;
@@ -214,7 +229,7 @@ function renderImageViewerStrip() {
     currentImages.forEach((filename, index) => {
         const isActive = index === currentImageIndex;
         const thumbnailImage = createEl('img', { attrs: { alt: `图片 ${index + 1}` } });
-        prepareDeferredImage(thumbnailImage, buildImageUrl(filename, 'cover'));
+        if (!filename.path) prepareDeferredImage(thumbnailImage, buildImageUrl(filename, 'cover'));
         const button = createEl('button', {
             className: `image-viewer-thumb${isActive ? ' is-active' : ''}`,
             attrs: {
@@ -223,7 +238,7 @@ function renderImageViewerStrip() {
                 'aria-current': isActive ? 'true' : 'false'
             },
             dataset: { index: String(index) }
-        }, [thumbnailImage]);
+        }, [filename.path ? createEl('span', {text: String(index + 1)}) : thumbnailImage]);
         button.addEventListener('click', () => setImageViewerIndex(index));
         strip.appendChild(button);
     });
@@ -240,6 +255,7 @@ function updateImageCounter() {
     counter.textContent = `${currentImageIndex + 1} / ${currentImages.length}`;
 }
 function closeImageViewer() {
+    viewerPictureSequence++;
     stopImageViewerEmbyPlayback();
     currentImageMovieTitle = '';
     ModalManager.close('imageViewerModal');

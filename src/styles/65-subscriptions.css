@@ -7,6 +7,24 @@
 .vc-feeds .button.is-small {width:auto; flex:none}
 .vc-feeds .vc-muted {color:var(--vc-color-text-muted); font-size:.86rem}
 .vc-feeds .vc-alert {color:var(--vc-color-danger); overflow-wrap:anywhere}
+.vc-gap-warning {
+    padding:var(--vc-space-1) var(--vc-space-2);
+    margin-block:var(--vc-space-1);
+    border-inline-start:3px solid var(--vc-color-warning);
+    border-radius:var(--vc-radius-xs);
+    background:color-mix(in srgb,var(--vc-color-warning) 16%,var(--vc-color-surface));
+    color:var(--vc-color-text);
+    font-size:.86rem;
+}
+.vc-post-preview.has-picture {width:6rem; min-height:4rem}
+.vc-post-preview .movie-card-cover {position:relative; aspect-ratio:3/2; border-radius:var(--vc-radius-sm)}
+.vc-post-preview .movie-card-cover span {
+    position:absolute; inset:auto .2rem .2rem auto;
+    font-size:.72rem; padding:.05rem .32rem; border-radius:var(--vc-radius-xs);
+    background:var(--vc-color-overlay); color:var(--vc-overlay-control-text);
+}
+#imageViewerModal .image-viewer-strip:has(.image-viewer-thumb span) {justify-content:safe center}
+#imageViewerModal .image-viewer-thumb:has(span) {color:var(--vc-color-text); width:2.6rem; height:2.6rem}
 .vc-feeds .vc-marked {color:color-mix(in srgb,var(--vc-color-success) 62%,var(--vc-color-text)); font-weight:600}
 .vc-feeds input[type=checkbox] {accent-color:var(--vc-color-primary); cursor:pointer}
 .vc-feeds input[type=file], .vc-feeds .select, .vc-grid * {min-width:0; max-width:100%}
@@ -47,12 +65,14 @@
     .settings-modal:has(:is([data-tab="connections"],[data-tab="feeds"]).is-active) .modal-card {width:min(96vw,1040px)}
     .vc-services th:nth-child(2) {width:39%}
     .vc-services th:last-child, .vc-sources th:last-child {width:20%}
-    .vc-sources th:nth-child(2) {width:28%}
+    .vc-sources th:nth-child(2) {width:24%}
+    .vc-sources th:nth-child(5) {width:17%}
     .vc-sources th:nth-child(3) {width:11%}
     .vc-sources th:nth-child(4) {width:17%}
     .vc-posts th:first-child {width:4rem}
-    .vc-posts th:nth-child(3) {width:36%}
-    .vc-posts th:nth-child(5) {width:15%}
+    .vc-posts th:nth-child(3) {width:7rem}
+    .vc-posts th:nth-child(4) {width:30%}
+    .vc-posts th:nth-child(6) {width:15%}
     .vc-posts th:last-child {width:6rem}
 }
 #historyModal .modal-card, #gatewayModal .modal-card {width:min(96vw,1080px); height:86vh; max-width:96vw}
@@ -65,7 +85,8 @@
     .vc-feeds .vc-grid tr {background:var(--vc-color-surface-muted)}
     .vc-feeds .vc-grid td {display:grid; grid-template-columns:6.5em minmax(0,1fr); font-size:.95rem; gap:var(--vc-space-2)}
     .vc-feeds .vc-grid td::before {color:var(--vc-color-text-muted); font-weight:500}
-    .vc-feeds .vc-posts td:nth-child(3) {grid-template-columns:minmax(0,1fr); font-size:1rem}
+    .vc-feeds .vc-posts td:has(.vc-post-preview:not(.has-picture)) {display:none}
+    .vc-feeds .vc-posts td:nth-child(4) {grid-template-columns:minmax(0,1fr); font-size:1rem}
     .vc-feeds .vc-line .select {flex:1 1 auto; height:auto}
     .vc-feeds .vc-line select {width:100%}
     #historyModal .scroll-content {padding-inline:var(--vc-space-2)}

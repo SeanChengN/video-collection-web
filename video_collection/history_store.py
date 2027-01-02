@@ -2,6 +2,7 @@
 import csv
 import hashlib
 import io
+import json
 import re
 import unicodedata
 from datetime import datetime, timezone, timedelta
@@ -21,6 +22,7 @@ def init_schema(cursor):
         first_seen DATETIME DEFAULT CURRENT_TIMESTAMP, last_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
         INDEX by_source (source_id, published_at)
     ) DEFAULT CHARSET=utf8mb4""")
+    cursor.execute("ALTER TABLE feed_posts ADD COLUMN IF NOT EXISTS image_urls MEDIUMTEXT NULL")
     cursor.execute("""CREATE TABLE IF NOT EXISTS feed_post_ids (
         source_id BIGINT NOT NULL, kind VARCHAR(10) NOT NULL, digest BINARY(32) NOT NULL,
         post_id BIGINT NOT NULL, PRIMARY KEY(source_id,kind,digest),
@@ -106,6 +108,9 @@ def ingest_posts(cursor, source_id, posts, preview=False):
             elif 'guid' in post:
                 cursor.execute("""UPDATE feed_posts SET title=%s,url=%s,published_at=COALESCE(%s,published_at),
                                last_seen=CURRENT_TIMESTAMP WHERE id=%s""", fields + (pid,))
+            if post.get('images'):
+                cursor.execute('UPDATE feed_posts SET image_urls=%s WHERE id=%s',
+                               (json.dumps(post['images'], ensure_ascii=False), pid))
             if not matches or 'guid' in post:
                 title = post['title']
                 candidates = {}

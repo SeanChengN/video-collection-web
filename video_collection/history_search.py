@@ -2,6 +2,7 @@
 from collections import defaultdict
 import re
 from .database import build_db_config, get_db_connection
+from .feed_image_proxy import attach_pictures
 from .history_store import extract_codes, folded
 
 
@@ -85,7 +86,10 @@ def search_history(data):
     page = number(data.get('page', 1))
     size = number(data.get('per_page', 20), 100)
     with get_db_connection(build_db_config()) as conn:
-        return _posts(conn.cursor(), data, (page-1)*size, size)
+        cur = conn.cursor()
+        result = _posts(cur, data, (page-1)*size, size)
+        attach_pictures(cur, result['posts'])
+        return result
 
 
 def set_processed(data):
